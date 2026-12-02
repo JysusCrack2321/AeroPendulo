@@ -4,12 +4,9 @@
 constexpr uint8_t AnalogPin = 34; // GPIO34: AS5600 OUT
 constexpr uint8_t Mpu6050Address = 0x68;
 constexpr uint32_t Period = 50;
-constexpr uint8_t pwmPin = 25;        // GPIO25
-constexpr uint8_t DUTY_MAX = 240;     // tope del barrido (240/255 = 94%)
-constexpr uint8_t DUTY_PASO = 20;     // cuanto sube cada paso
-constexpr uint32_t probeTime = 5000;  // cada cuanto sube (5 s para que se asiente)
-uint8_t pwmDuty = 0;                  // duty actual 0-255
-bool barrido = true;                  // se apaga al mandar un valor por serial
+constexpr uint8_t pwmPin = 25; // GPIO2: Built-in LED
+int8_t pwmDuty = 0; // PWM channel
+constexpr uint32_t probeTime = 2000; // PWM channel
 int offset = 0;
 uint32_t lastRead = 0;
 uint32_t lastProbe = 0;   // reloj aparte para el barrido
@@ -37,10 +34,9 @@ void readPwmValue() {
   if (Serial.available()) {
     const int pwmValue = Serial.parseInt();
     if (pwmValue >= 0 && pwmValue <= 255) {
-      barrido = false;                 // manda el usuario, no el barrido
-      pwmDuty = pwmValue;
+      ledcWrite(pwmPin, pwmValue);
       Serial.print(">pwm:");
-      Serial.println(pwmDuty);
+      Serial.println(pwmValue);
     }
   }
 }
@@ -74,8 +70,6 @@ void readMpu6050() {
   Serial.println(gy / 131.0f);
   Serial.print(">gyro_z:");
   Serial.println(gz / 131.0f);
-  Serial.print(">pwm:");
-  Serial.println(pwmDuty);
 }
 
 void readAnalogValue() {
@@ -89,15 +83,18 @@ void readAnalogValue() {
 
 void loop() {
   const uint32_t now = millis();
-  readPwmValue();
-  ledcWrite(pwmPin, pwmDuty);
+  ledcWrite(pwmPin, pwmDuty); // Set PWM duty cycle
   if (now - lastRead >= Period) {
     lastRead = now;
     readAnalogValue();
     readMpu6050();
   }
-  if (barrido && now - lastProbe >= probeTime) {
+  
+  if (now - lastProbe >= probeTime) {
     lastProbe = now;
-    pwmDuty = (pwmDuty + DUTY_PASO > DUTY_MAX) ? 0 : pwmDuty + DUTY_PASO;
+    pwmDuty = pwmDuty + 20;   // cada 2 s sube el duty
+    if (pwmDuty > 120) {
+      pwmDuty = 0;
+    }
   }
 }

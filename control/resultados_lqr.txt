@@ -1,0 +1,36 @@
+Planta: mgd/I = 93.8 1/s^2, b/I = 0.90 1/s, Ts = 10 ms
+  th0   u0[duty]  k(th0)[°/s^2/duty]  polos de A          rango de ctrb([A B]) aumentada
+   30     45.9      85.0              [-0.45+9i -0.45-9i]  3 de 3
+   45     59.1      83.5              [-0.45+8.13i -0.45-8.13i] 3 de 3
+   90     78.3      81.2              [0 -0.9]             3 de 3
+  120     69.4      82.3              [6.41 -7.31]         3 de 3
+  135     59.1      83.5              [7.71 -8.61]         3 de 3
+  150     45.9      85.0              [8.57 -9.47]         3 de 3
+
+Pesos de Bryson: th_max = 10°, w_max = 90°/s, z_max = 5°·s, u_max = 10 duty
+  u_max:      [3 5 10 20 40 80]
+  wc 90°:     [8.6 11.2 16.4 24.8 38.5 58.8] rad/s
+  wc 150°:    [15.1 16.1 19.3 26.3 39.6 60] rad/s
+  (u_max = 10 deja el cruce en el rango del PID, 17-22 rad/s; mas alto mete ruido y se acerca al motor sin modelar)
+
+Ganancias del LQI (duty/°, duty/(°/s), duty/(°·s)) y lazo cerrado:
+  th0    Kth     Kw      Kz     polos de lazo cerrado [1/s]               MF[°]  wc[rad/s]  MG inf[dB]
+   30   0.566   0.148   1.872   -6.4+8.8i -6.4-8.8i -1.4+0.0i               76.4   17.1         Inf
+   45   0.649   0.154   1.869   -6.4+8.1i -6.4-8.1i -1.6+0.0i               74.7   16.7         Inf
+   60   0.785   0.164   1.863   -6.7+7.1i -6.7-7.1i -1.7+0.0i               72.3   16.3         Inf
+   75   0.991   0.177   1.854   -7.1+5.9i -7.1-5.9i -1.9+0.0i               69.2   16.2         Inf
+   90   1.274   0.193   1.841   -7.7+4.5i -7.7-4.5i -2.1+0.0i               65.9   16.4       -28.6
+  105   1.616   0.211   1.826   -8.5+3.0i -8.5-3.0i -2.0+0.0i               63.1   16.9       -12.3
+  120   1.972   0.227   1.811   -9.5+1.5i -9.5-1.5i -1.8+0.0i               60.9   17.7        -9.5
+  135   2.289   0.240   1.798   -11.8+0.0i -8.8+0.0i -1.6+0.0i              59.5   18.6        -8.3
+  150   2.526   0.248   1.787   -13.2+0.0i -8.7+0.0i -1.5+0.0i              58.5   19.3        -7.7
+  160   2.626   0.251   1.782   -13.8+0.0i -8.8+0.0i -1.4+0.0i              58.2   19.6        -7.5
+  -> lqr_ganancias.mat (lo carga parametros_lqr.m para aeropendulo_lqr.slx y para el firmware)
+
+Robustez (peor radio espectral, 16 esquinas): K programada 0.9905, K fija de 90° 1.0117 (inestable desde 130°)
+
+Escalon lineal de 15° (discreto, con prealimentacion):
+  th0 =  45: Mp =  23.2 %, ts = 1.58 s, du pico =  21.7 duty
+  th0 =  90: Mp =  20.4 %, ts = 1.68 s, du pico =  19.1 duty
+  th0 = 120: Mp =  17.0 %, ts = 1.87 s, du pico =  21.0 duty
+  th0 = 150: Mp =  14.3 %, ts = 2.02 s, du pico =  23.6 duty
