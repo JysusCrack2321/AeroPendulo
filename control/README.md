@@ -45,7 +45,7 @@ $$C(s) = K\,\frac{(s+z_1)(s+z_2)}{s\,(T_f s+1)},\qquad K_d + K_pT_f = K,\quad K_
 | `simulacion_escalones.m` | secuencia de escalones, perturbación de par y robustez hasta 120° → `sim_*.png` |
 | `graficar_experimento.m` | ensayos reales `procesamiento/datos/pid_*.csv` sobre la simulación (θ y u), con métricas por escalón → `exp_*.png`, `resultados/` |
 | `comparar_ensayos.m` | repetibilidad entre las dos corridas → `exp_repetibilidad.png` |
-| `diseno_lqr.m` | LQI con ganancias programadas: modelo en espacio de estados, pesos de Bryson, K(θ₀), polos, Bode/Nyquist, robustez, escalón lineal → `lqr_d*.png`, `resultados_lqr.txt`, `lqr_ganancias.mat` |
+| `diseno_lqr.m` | LQR (sin integrador) con ganancias programadas: modelo en espacio de estados, pesos de Bryson, K(θ₀), polos, Bode/Nyquist, robustez, escalón lineal, error estacionario → `lqr_d*.png`, `resultados_lqr.txt`, `lqr_ganancias.mat` |
 | `parametros_lqr.m` | carga `lqr_ganancias.mat` para Simulink |
 | `crear_simulink_lqr.m` | construye `aeropendulo_lqr.slx` (misma planta y sensores que el PID, más el giroscopio) y lo valida frente al PID → `sim_06_*.png`, `simulink_lqr_*.png`, `metricas_simulink_lqr_vs_pid.csv` |
 

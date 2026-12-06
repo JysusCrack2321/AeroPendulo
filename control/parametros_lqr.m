@@ -1,6 +1,6 @@
 function L = parametros_lqr()
-% Ganancias del LQI y duty de equilibrio, en grados, para aeropendulo_lqr.slx.
-%   u = u0(r) - Kth(r) (y - r) - Kw(r) omega - Kz(r) z,   z = suma Ts (y - r)
+% Ganancias del LQR y duty de equilibrio, en grados, para aeropendulo_lqr.slx.
+%   u = u0(r) - Kth(r) (y - r) - Kw(r) omega
 % Salen de diseno_lqr.m (lqr_ganancias.mat).
 aqui = fileparts(mfilename('fullpath'));
 archivo = fullfile(aqui, 'lqr_ganancias.mat');

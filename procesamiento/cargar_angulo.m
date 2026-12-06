@@ -1,5 +1,5 @@
 % Carga el registro_*.csv mas reciente de esta carpeta y grafica el angulo.
-% Uso: octave --persist cargar_angulo.m   (o desde dentro de octave: cargar_angulo)
+% Uso: octave --persist cargar_adiseno_lqr.jsonngulo.m   (o desde dentro de octave: cargar_angulo)
 
 carpeta = fileparts(mfilename('fullpath'));
 archivos = dir(fullfile(carpeta, 'registro_*.csv'));

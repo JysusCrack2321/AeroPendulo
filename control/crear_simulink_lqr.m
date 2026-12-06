@@ -1,7 +1,7 @@
-% Construye aeropendulo_lqr.slx: LQI discreto con ganancias programadas por angulo + la misma planta
+% Construye aeropendulo_lqr.slx: LQR discreto (sin integrador) con ganancias programadas por angulo + la misma planta
 % no lineal de aeropendulo_pid.slx (F(u) cuadratica, saturacion 0-255, PWM entero, ruido y ADC del encoder)
 % y omega del giroscopio con ruido y sesgo.
-%   u = u0(r) - Kth(r) (y - r) - Kw(r) omega - Kz(r) z,   z = suma Ts (y - r)
+%   u = u0(r) - Kth(r) (y - r) - Kw(r) omega
 % Ganancias: diseno_lqr.m -> lqr_ganancias.mat, leidas por parametros_lqr.m. Correr diseno_lqr.m antes.
 close all; clear;
 aqui = fileparts(mfilename('fullpath'));
@@ -20,8 +20,8 @@ pos = @(x, y, w, h) [x, y, x + w, y + h];
 add_block('simulink/Sources/Repeating Sequence Stair', [mdl '/Referencia'], ...
     'OutValues', 'p.sec_ref', 'tsamp', 'p.sec_dur(1)', 'Position', pos(30, 100, 60, 40));
 
-%% controlador LQI
-c = [mdl '/LQI'];
+%% controlador LQR
+c = [mdl '/LQR'];
 add_block('simulink/Ports & Subsystems/Subsystem', c, 'Position', pos(170, 80, 140, 110));
 delete_line(c, 'In1/1', 'Out1/1'); delete_block([c '/In1']); delete_block([c '/Out1']);
 add_block('simulink/Sources/In1', [c '/r'], 'Position', pos(20, 40, 30, 14));
@@ -31,54 +31,30 @@ lut = @(nombre, datos, y) add_block('simulink/Lookup Tables/1-D Lookup Table', [
     'BreakpointsForDimension1', 'L.th', 'Table', datos, 'ExtrapMethod', 'Clip', 'Position', pos(140, y, 70, 40));
 add_block('simulink/Lookup Tables/1-D Lookup Table', [c '/u0(r)'], 'BreakpointsForDimension1', 'L.r_u0', ...
     'Table', 'L.u0', 'ExtrapMethod', 'Clip', 'Position', pos(140, 0, 70, 40));
-lut('Kth(r)', 'L.Kth', 80); lut('Kw(r)', 'L.Kw', 200); lut('Kz(r)', 'L.Kz', 320);
+lut('Kth(r)', 'L.Kth', 80); lut('Kw(r)', 'L.Kw', 200);
 add_block('simulink/Math Operations/Sum', [c '/e = y - r'], 'Inputs', '-+', 'Position', pos(140, 150, 30, 40));
-add_block('simulink/Discrete/Discrete-Time Integrator', [c '/z'], 'IntegratorMethod', 'Integration: Forward Euler', ...
-    'gainval', '1', 'SampleTime', 'p.Ts', 'Position', pos(330, 400, 40, 40));
 add_block('simulink/Math Operations/Product', [c '/Kth e'], 'Position', pos(260, 100, 40, 40));
 add_block('simulink/Math Operations/Product', [c '/Kw omega'], 'Position', pos(260, 220, 40, 40));
-add_block('simulink/Math Operations/Product', [c '/Kz z'], 'Position', pos(420, 330, 40, 40));
-add_block('simulink/Math Operations/Sum', [c '/u0 - K x'], 'Inputs', '+---', 'IconShape', 'rectangular', ...
-    'Position', pos(520, 20, 30, 340));
+add_block('simulink/Math Operations/Sum', [c '/u0 - K x'], 'Inputs', '+--', 'IconShape', 'rectangular', ...
+    'Position', pos(400, 20, 30, 260));
 add_block('simulink/Discontinuities/Saturation', [c '/Saturacion 0-255'], 'UpperLimit', 'p.u_max', 'LowerLimit', '0', ...
-    'Position', pos(590, 170, 50, 40));
-add_block('simulink/Sinks/Out1', [c '/u'], 'Position', pos(690, 183, 30, 14));
-% antiwindup por clamping: z solo integra si u no esta saturada (con un paso de retardo)
-add_block('simulink/Math Operations/Sum', [c '/u_sat - u_libre'], 'Inputs', '+-', 'Position', pos(600, 260, 30, 40));
-add_block('simulink/Logic and Bit Operations/Compare To Zero', [c '/sin saturar'], 'relop', '==', ...
-    'Position', pos(660, 265, 50, 30));
-add_block('simulink/Discrete/Unit Delay', [c '/retardo'], 'SampleTime', 'p.Ts', 'InitialCondition', '1', ...
-    'Position', pos(660, 330, 40, 34), 'Orientation', 'left');
-add_block('simulink/Math Operations/Product', [c '/e si no satura'], 'Position', pos(240, 400, 40, 40));
-add_block('simulink/Signal Attributes/Data Type Conversion', [c '/a double'], 'OutDataTypeStr', 'double', ...
-    'Position', pos(560, 330, 50, 34), 'Orientation', 'left');
+    'Position', pos(470, 130, 50, 40));
+add_block('simulink/Sinks/Out1', [c '/u'], 'Position', pos(570, 143, 30, 14));
 
 add_line(c, 'r/1', 'u0(r)/1', 'autorouting', 'on');
 add_line(c, 'r/1', 'Kth(r)/1', 'autorouting', 'on');
 add_line(c, 'r/1', 'Kw(r)/1', 'autorouting', 'on');
-add_line(c, 'r/1', 'Kz(r)/1', 'autorouting', 'on');
 add_line(c, 'r/1', 'e = y - r/1', 'autorouting', 'on');
 add_line(c, 'theta medido/1', 'e = y - r/2', 'autorouting', 'on');
 add_line(c, 'Kth(r)/1', 'Kth e/1', 'autorouting', 'on');
 add_line(c, 'e = y - r/1', 'Kth e/2', 'autorouting', 'on');
 add_line(c, 'Kw(r)/1', 'Kw omega/1', 'autorouting', 'on');
 add_line(c, 'omega medido/1', 'Kw omega/2', 'autorouting', 'on');
-add_line(c, 'e = y - r/1', 'e si no satura/1', 'autorouting', 'on');
-add_line(c, 'e si no satura/1', 'z/1', 'autorouting', 'on');
-add_line(c, 'Kz(r)/1', 'Kz z/1', 'autorouting', 'on');
-add_line(c, 'z/1', 'Kz z/2', 'autorouting', 'on');
 add_line(c, 'u0(r)/1', 'u0 - K x/1', 'autorouting', 'on');
 add_line(c, 'Kth e/1', 'u0 - K x/2', 'autorouting', 'on');
 add_line(c, 'Kw omega/1', 'u0 - K x/3', 'autorouting', 'on');
-add_line(c, 'Kz z/1', 'u0 - K x/4', 'autorouting', 'on');
 add_line(c, 'u0 - K x/1', 'Saturacion 0-255/1', 'autorouting', 'on');
 add_line(c, 'Saturacion 0-255/1', 'u/1', 'autorouting', 'on');
-add_line(c, 'Saturacion 0-255/1', 'u_sat - u_libre/1', 'autorouting', 'on');
-add_line(c, 'u0 - K x/1', 'u_sat - u_libre/2', 'autorouting', 'on');
-add_line(c, 'u_sat - u_libre/1', 'sin saturar/1', 'autorouting', 'on');
-add_line(c, 'sin saturar/1', 'retardo/1', 'autorouting', 'on');
-add_line(c, 'retardo/1', 'a double/1', 'autorouting', 'on');
-add_line(c, 'a double/1', 'e si no satura/2', 'autorouting', 'on');
 
 %% PWM entero y planta no lineal (igual que aeropendulo_pid.slx, con omega de salida)
 add_block('simulink/Math Operations/Rounding Function', [mdl '/PWM entero'], ...
@@ -138,19 +114,19 @@ add_block('simulink/Math Operations/Sum', [mdl '/Giroscopio'], 'Inputs', '+++', 
 add_block('simulink/Discrete/Zero-Order Hold', [mdl '/Muestreo omega'], 'SampleTime', 'p.Ts', ...
     'Position', pos(740, 193, 40, 34));
 
-add_line(mdl, 'Referencia/1', 'LQI/1');
-add_line(mdl, 'LQI/1', 'PWM entero/1');
+add_line(mdl, 'Referencia/1', 'LQR/1');
+add_line(mdl, 'LQR/1', 'PWM entero/1');
 add_line(mdl, 'PWM entero/1', 'Planta/1');
 add_line(mdl, 'Planta/1', 'Encoder/1', 'autorouting', 'on');
 add_line(mdl, 'Ruido encoder/1', 'Encoder/2', 'autorouting', 'on');
 add_line(mdl, 'Encoder/1', 'ADC/1');
 add_line(mdl, 'ADC/1', 'Muestreo theta/1');
-add_line(mdl, 'Muestreo theta/1', 'LQI/2', 'autorouting', 'on');
+add_line(mdl, 'Muestreo theta/1', 'LQR/2', 'autorouting', 'on');
 add_line(mdl, 'Planta/2', 'Giroscopio/1', 'autorouting', 'on');
 add_line(mdl, 'Ruido giroscopio/1', 'Giroscopio/2', 'autorouting', 'on');
 add_line(mdl, 'Sesgo giroscopio/1', 'Giroscopio/3', 'autorouting', 'on');
 add_line(mdl, 'Giroscopio/1', 'Muestreo omega/1');
-add_line(mdl, 'Muestreo omega/1', 'LQI/3', 'autorouting', 'on');
+add_line(mdl, 'Muestreo omega/1', 'LQR/3', 'autorouting', 'on');
 
 %% salidas
 add_block('simulink/Sinks/To Workspace', [mdl '/r'], 'VariableName', 'r_sl', 'SaveFormat', 'Timeseries', 'Position', pos(170, 20, 60, 25));
@@ -168,7 +144,7 @@ Simulink.BlockDiagram.arrangeSystem(pl);
 Simulink.BlockDiagram.arrangeSystem(mdl);
 save_system(mdl, archivo);
 
-%% validacion: LQI frente al PID, los dos en Simulink con la misma planta y la misma secuencia
+%% validacion: LQR frente al PID, los dos en Simulink con la misma planta y la misma secuencia
 out = sim(mdl);
 t = out.y_sl.Time; y = squeeze(out.y_sl.Data);
 r = interp1(out.r_sl.Time, squeeze(out.r_sl.Data), t, 'previous', 'extrap');
@@ -180,19 +156,19 @@ uP = interp1(outP.u_sl.Time, squeeze(outP.u_sl.Data), tP, 'previous', 'extrap');
 MP = metricas_escalones(tP, interp1(outP.r_sl.Time, squeeze(outP.r_sl.Data), tP, 'previous', 'extrap'), yP, uP);
 close_system('aeropendulo_pid', 0);
 T = table(M.desde, M.hasta, MP.Mp_pct, M.Mp_pct, MP.ts_s, M.ts_s, MP.ess_grados, M.ess_grados, ...
-    'VariableNames', {'desde', 'hasta', 'Mp_PID', 'Mp_LQI', 'ts_PID', 'ts_LQI', 'ess_PID', 'ess_LQI'});
+    'VariableNames', {'desde', 'hasta', 'Mp_PID', 'Mp_LQR', 'ts_PID', 'ts_LQR', 'ess_PID', 'ess_LQR'});
 disp('Simulink, secuencia del firmware (Mp en %, ts en s, ess en grados):'); disp(T);
 writetable(T, fullfile(aqui, 'metricas_simulink_lqr_vs_pid.csv'));
 
 f = figure('Position', [100 100 1100 750]);
 subplot(3,1,1); plot(tP, yP, 'Color', [0.55 0.55 0.55]); hold on; plot(t, y, 'Color', [0.85 0.15 0.15]);
 stairs(t, r, 'k--'); grid on; ylabel('\theta [grados]');
-legend('PID', 'LQI programado', 'referencia', 'Location', 'southeast');
-title('Validacion en Simulink: LQI frente al PID (planta no lineal, ruido, ADC, PWM entero)');
+legend('PID', 'LQR programado', 'referencia', 'Location', 'southeast');
+title('Validacion en Simulink: LQR frente al PID (planta no lineal, ruido, ADC, PWM entero)');
 subplot(3,1,2); plot(tP, uP, 'Color', [0.55 0.55 0.55]); hold on; plot(t, u, 'Color', [0.85 0.15 0.15]);
 grid on; ylabel('u [duty]'); ylim([-5 150]);
-subplot(3,1,3); plot(t, r - y, 'Color', [0.85 0.15 0.15]); grid on; ylabel('e LQI [grados]'); xlabel('t [s]');
+subplot(3,1,3); plot(t, r - y, 'Color', [0.85 0.15 0.15]); grid on; ylabel('e LQR [grados]'); xlabel('t [s]');
 exportgraphics(f, fullfile(aqui, 'figuras', 'sim_06_simulink_lqr_vs_pid.png'), 'Resolution', 150);
 print(['-s' mdl], '-dpng', '-r150', fullfile(aqui, 'figuras', 'simulink_lqr_modelo.png'));
-print(['-s' mdl '/LQI'], '-dpng', '-r150', fullfile(aqui, 'figuras', 'simulink_lqr_controlador.png'));
+print(['-s' mdl '/LQR'], '-dpng', '-r150', fullfile(aqui, 'figuras', 'simulink_lqr_controlador.png'));
 close_system(mdl, 0);

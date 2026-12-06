@@ -1,6 +1,6 @@
-"""Simulacion no lineal del LQI frente al PID actual, en las mismas condiciones que simular_pid.m:
+"""Simulacion no lineal del LQR (sin integrador) frente al PID actual, en las mismas condiciones que simular_pid.m:
 Ts = 10 ms, PWM entero 0-255, F(u) cuadratica medida, ruido y cuantizacion del AS5600, RK4 con 10 subpasos.
-El LQI ademas usa omega del giroscopio (ruido medido con el motor encendido, ~3 grados/s).
+El LQR ademas usa omega del giroscopio (ruido medido con el motor encendido, ~3 grados/s).
 """
 import json
 from pathlib import Path
@@ -21,19 +21,12 @@ AQUI = Path(__file__).resolve().parent
 FIGS = AQUI / "figuras"
 
 
-def ley_lqi(tabla):
+def ley_lqr(tabla):
     Kr = d.ganancia_programada(tabla)
-    est = dict(z=0.0)
 
     def u(r, y, w_med):
         K = Kr(r)
-        e = y - r
-        u_eq = pl.u_equilibrio(r)
-        z_nueva = est["z"] + TS * e
-        libre = u_eq - (K[0] * e + K[1] * w_med + K[2] * z_nueva)
-        if not ((libre > P["u_max"] and e < 0) or (libre < 0 and e > 0)):
-            est["z"] = z_nueva
-        return u_eq - (K[0] * e + K[1] * w_med + K[2] * est["z"])
+        return pl.u_equilibrio(r) - (K[0] * (y - r) + K[1] * w_med)
     return u
 
 
@@ -127,8 +120,8 @@ def main():
     # 1) secuencia del firmware: 45 90 105 120 135 150 135 120 105 90 45, 10 s cada uno
     ref, t_fin = escalera(list(P["sec_ref"]), list(P["sec_dur"]))
     sims = {"PID": simular(ley_pid(), ref, t_fin),
-            "LQI programado": simular(ley_lqi(tabla), ref, t_fin),
-            "LQI con K de 90°": simular(ley_lqi(k90), ref, t_fin)}
+            "LQR programado": simular(ley_lqr(tabla), ref, t_fin),
+            "LQR con K de 90°": simular(ley_lqr(k90), ref, t_fin)}
     print("Secuencia del firmware (simulacion no lineal)")
     print(f"{'':6s}" + "".join(f"{n:>34s}" for n in sims))
     print(f"{'paso':>9s}" + "   Mp[%]  ts[s] ess[°] u_std" * len(sims))
@@ -148,7 +141,7 @@ def main():
     ax[0].step(sims["PID"]["t"], sims["PID"]["r"], "k--", where="post", lw=1, label="referencia")
     ax[0].set_ylabel("θ [grados]"); ax[1].set_ylabel("u [duty]"); ax[2].set_ylabel("e [grados]")
     ax[2].set_xlabel("t [s]"); ax[0].legend(loc="lower center", ncol=4)
-    ax[0].set_title("Secuencia de escalones: LQI frente al PID (simulación no lineal)")
+    ax[0].set_title("Secuencia de escalones: LQR frente al PID (simulación no lineal)")
     for a in ax: a.grid(True)
     fig.tight_layout(); fig.savefig(FIGS / "lqr_01_escalones.png", dpi=150)
 
@@ -156,7 +149,7 @@ def main():
     pert = lambda t: 3e-3 * ((8 < t < 11) - (18 < t < 21)) + 3e-3 * (28 < t < 28.3)
     fig, ax = plt.subplots(2, 1, figsize=(12, 6), sharex=True)
     print("\nPerturbacion de par en 90°: desviacion maxima |θ - 90| tras t = 5 s")
-    for (n, ley), c in zip((("PID", ley_pid()), ("LQI programado", ley_lqi(tabla))), ("tab:gray", "tab:red")):
+    for (n, ley), c in zip((("PID", ley_pid()), ("LQR programado", ley_lqr(tabla))), ("tab:gray", "tab:red")):
         s = simular(ley, lambda t: 90, 36, pert=pert)
         print(f"  {n:16s} {np.max(np.abs(s['th'][s['t'] > 5] - 90)):5.2f}°")
         ax[0].plot(s["t"], s["y"], color=c, lw=0.9, label=n)
@@ -174,8 +167,8 @@ def main():
     fig, ax = plt.subplots(len(casos), 1, figsize=(12, 11), sharex=True)
     for a, (opc, nombre) in zip(ax, casos):
         linea = f"  {nombre:24s}"
-        for (n, ley), c in zip((("PID", ley_pid()), ("LQI programado", ley_lqi(tabla)),
-                                ("LQI K de 90°", ley_lqi(k90))), ("tab:gray", "tab:red", "tab:blue")):
+        for (n, ley), c in zip((("PID", ley_pid()), ("LQR programado", ley_lqr(tabla)),
+                                ("LQR K de 90°", ley_lqr(k90))), ("tab:gray", "tab:red", "tab:blue")):
             s = simular(ley, ref_r, t_r, **opc)
             m = metricas(s)
             linea += f" | {n}: {max(f['Mp'] for f in m):5.1f} {max(f['ts'] for f in m):6.2f} " \
@@ -191,11 +184,11 @@ def main():
     th = np.array(sorted(tabla))
     K = np.radians(np.array([tabla[t] for t in th]))
     fig, ax = plt.subplots(figsize=(8, 4.5))
-    for i, (nombre, c) in enumerate(zip(("Kθ [duty/°]", "Kω [duty/(°/s)]", "Kz [duty/(°·s)]"),
-                                        ("tab:red", "tab:blue", "tab:green"))):
+    for i, (nombre, c) in enumerate(zip(("Kθ [duty/°]", "Kω [duty/(°/s)]"),
+                                        ("tab:red", "tab:blue"))):
         ax.plot(th, K[:, i], "o-", color=c, label=nombre)
     ax.set_xlabel("ángulo de diseño θ₀ [grados]"); ax.legend(); ax.grid(True)
-    ax.set_title("Ganancias del LQI programadas por ángulo")
+    ax.set_title("Ganancias del LQR programadas por ángulo")
     fig.tight_layout(); fig.savefig(FIGS / "lqr_04_ganancias.png", dpi=150)
     print("\n-> figuras/lqr_0*.png")
 
