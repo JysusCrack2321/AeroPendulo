@@ -1,0 +1,26 @@
+H-infinito por realimentacion de estado con integrador
+Pesos: xi_max = 10 °s, th_max = 10 °, w_max = 90 °/s, u_max = 10 duty, d_max = 10 duty; gamma = 1.20 gamma_min
+
+  th0     Ki       Kth      Kw     gamma_min  gamma   ||Tzw|| H-inf  ||Tzw|| LQR   max|polo|
+   30   1.7395   0.5226   0.2574     1.002     1.202       1.153           Inf      0.9836
+   45   1.7336   0.6420   0.2713     1.003     1.204       1.154           Inf      0.9818
+   60   1.7182   0.8684   0.2956     1.006     1.207       1.157           Inf      0.9802
+   75   1.6772   1.2887   0.3340     1.014     1.217       1.164           Inf      0.9843
+   90   1.5924   1.9691   0.3800     1.036     1.243       1.196           Inf      0.9900
+  105   1.5161   2.8463   0.4290     1.057     1.269       1.228           Inf      0.9933
+  120   1.4613   3.7440   0.4716     1.074     1.289       1.252           Inf      0.9950
+  135   1.4225   4.5033   0.5014     1.087     1.304       1.268           Inf      0.9959
+  150   1.3962   5.0405   0.5180     1.096     1.315       1.278           Inf      0.9964
+  160   1.3847   5.2581   0.5225     1.100     1.320       1.283           Inf      0.9966
+  -> hinf_ganancias.mat (lo lee firmware/control-hinf/generar_ganancias.py)
+  (||Tzw|| LQR > 1e3 = el lazo no rechaza una perturbacion constante: sin integrador xi crece sin cota)
+
+Escalon lineal de 15° (modelo exacto, con prealimentacion):
+  th0 =  45: H-inf Mp =  16.0 %, ts = 2.10 s, du pico =  21.6 | LQR Mp =   8.0 %, ts = 0.58 s, du pico =  18.0
+            perturbacion de 10 duty: H-inf desvio pico 5.62°, final 0.08° | LQR pico 8.98°, final 8.31°
+  th0 =  90: H-inf Mp =  11.0 %, ts = 2.73 s, du pico =  29.5 | LQR Mp =   0.4 %, ts = 0.48 s, du pico =  13.9
+            perturbacion de 10 duty: H-inf desvio pico 4.20°, final 0.40° | LQR pico 10.81°, final 10.76°
+  th0 = 150: H-inf Mp =   3.7 %, ts = 2.57 s, du pico =  61.3 | LQR Mp =   0.0 %, ts = 0.56 s, du pico =  18.7
+            perturbacion de 10 duty: H-inf desvio pico 2.26°, final 0.92° | LQR pico 8.04°, final 8.04°
+
+Robustez (peor radio espectral, 16 esquinas): H-inf 0.9968, LQR 0.9711

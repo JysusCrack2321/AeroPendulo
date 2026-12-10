@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>AeroPéndulo</title>
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; background: #14141c; color: #e6e6eb; display: flex; flex-direction: column; height: 100vh; }
+  header { display: flex; gap: 8px; align-items: center; padding: 8px; flex-wrap: wrap; }
+  button { background: #262636; color: #e6e6eb; border: 1px solid #3a3a50; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: #a6c8ff; }
+  input[type=range] { width: 320px; }
+  input[type=number] { width: 60px; background: #262636; color: #e6e6eb; border: 1px solid #3a3a50; border-radius: 6px; padding: 5px; }
+  .grupo { display: flex; gap: 6px; align-items: center; padding: 0 8px; border-left: 1px solid #3a3a50; }
+  #estado { color: #9a9aa8; }
+  #ref { color: #ffb86b; font-weight: bold; min-width: 48px; display: inline-block; }
+  main { flex: 1; overflow: auto; padding: 4px 8px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .graf { resize: both; overflow: hidden; width: 760px; min-width: 240px; min-height: 100px; max-width: 100%; border: 1px solid #262636; border-radius: 6px; }
+  #g1 { height: 260px; } #g2 { height: 170px; }
+  canvas { width: 100%; height: 100%; display: block; }
+  #log { height: 90px; overflow: auto; margin: 0; padding: 6px 8px; background: #0e0e14; color: #9a9aa8; font: 12px monospace; }
+  .ley span { margin-right: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <button id="conectar">Conectar</button>
+  <span id="estado">desconectado</span>
+  <div class="grupo">
+    Setpoint <input id="slider" type="range" min="0" max="160" step="1" value="90"> <span id="ref">90°</span>
+  </div>
+  <div class="grupo">
+    <button data-cmd="S">S secuencia</button>
+    <button data-cmd="P">P parar</button>
+    <button data-cmd="Z">Z cero</button>
+    <button data-cmd="?">?</button>
+  </div>
+  <div class="grupo">
+    G <input id="g" type="number" min="0.1" max="2" step="0.1" value="1"> <button id="enviarG">enviar</button>
+  </div>
+  <div class="grupo">
+    Ventana <input id="ventana" type="number" min="2" max="120" value="20"> s
+    <button id="limpiar">limpiar</button>
+    <button id="csv">guardar CSV</button>
+  </div>
+</header>
+<main>
+  <div class="graf" id="g1"><canvas id="c1"></canvas></div>
+  <div class="graf" id="g2"><canvas id="c2"></canvas></div>
+</main>
+<pre id="log"></pre>
+
+<script>
+const COL = { ref: "#ffb86b", theta: "#a6c8ff", imu: "#8be9a0", u: "#ff7a8a", omega: "#c9a6ff", thm: "#f1fa8c" };
+let puerto, escritor, datos = [], filasCsv = [], cabecera = "", t0Reposo = null;
+
+const $ = id => document.getElementById(id);
+const log = txt => { const l = $("log"); l.textContent += txt + "\n"; if (l.textContent.length > 20000) l.textContent = l.textContent.slice(-10000); l.scrollTop = l.scrollHeight; };
+
+async function enviar(cmd) {
+  if (!escritor) return log("(no conectado)");
+  await escritor.write(new TextEncoder().encode(cmd + "\n"));
+  log("> " + cmd);
+}
+
+$("conectar").onclick = async () => {
+  if (!("serial" in navigator)) return alert("Este navegador no tiene Web Serial: usa Chrome o Chromium.");
+  try {
+    puerto = await navigator.serial.requestPort();
+    await puerto.open({ baudRate: 115200 });
+  } catch (e) { return log("error: " + e.message); }
+  escritor = puerto.writable.getWriter();
+  $("estado").textContent = "conectado";
+  leer();
+};
+
+async function leer() {
+  const lector = puerto.readable.pipeThrough(new TextDecoderStream()).getReader();
+  let resto = "";
+  try {
+    while (true) {
+      const { value, done } = await lector.read();
+      if (done) break;
+      resto += value;
+      const lineas = resto.split(/\r?\n/);
+      resto = lineas.pop();
+      lineas.forEach(procesar);
+    }
+  } catch (e) { log("puerto perdido: " + e.message); }
+  $("estado").textContent = "desconectado";
+  escritor = null;
+}
+
+function procesar(l) {
+  l = l.trim();
+  if (!l) return;
+  if (l.startsWith("t_ms")) { cabecera = l; filasCsv = []; return log(l); }
+  // en marcha: t_ms,ref,theta,u,u0,k_th,k_w,theta_imu,omega_imu[,k_i del H-inf]
+  const v = l.split(",").map(Number);
+  if (v.length >= 9 && v.every(x => !isNaN(x))) {
+    filasCsv.push(l);
+    const iThm = cabecera.split(",").indexOf("theta_m");   // solo el MRAC manda el modelo de referencia
+    datos.push({ t: v[0] / 1000, ref: v[1], theta: v[2], u: v[3], imu: v[7], omega: v[8], thm: iThm >= 0 ? v[iThm] : NaN });
+    t0Reposo = null;
+    return;
+  }
+  // en reposo: #reposo theta=.. raw=.. imu=.. omega=..
+  if (l.startsWith("#reposo")) {
+    const g = k => { const m = l.match(new RegExp(k + "=(-?[\\d.]+|nan)")); return m ? Number(m[1]) : NaN; };
+    const ahora = performance.now() / 1000;
+    if (t0Reposo === null) { t0Reposo = ahora; datos = []; }
+    datos.push({ t: ahora - t0Reposo, ref: NaN, theta: g("theta"), u: 0, imu: g("imu"), omega: g("omega") });
+    return;
+  }
+  if (l.startsWith("#INICIO")) datos = [];
+  log(l);
+}
+
+// barra: manda T solo al soltar y mientras se arrastra cada 150 ms
+let ultimoEnvio = 0;
+$("slider").oninput = () => {
+  $("ref").textContent = $("slider").value + "°";
+  const t = performance.now();
+  if (t - ultimoEnvio > 150) { ultimoEnvio = t; enviar("T " + $("slider").value); }
+};
+$("slider").onchange = () => enviar("T " + $("slider").value);
+document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => enviar(b.dataset.cmd));
+$("enviarG").onclick = () => enviar("G " + $("g").value);
+$("limpiar").onclick = () => { datos = []; $("log").textContent = ""; };
+$("csv").onclick = () => {
+  if (!filasCsv.length) return log("(no hay corrida para guardar)");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([cabecera + "\n" + filasCsv.join("\n") + "\n"], { type: "text/csv" }));
+  a.download = "aeropendulo_" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".csv";
+  a.click();
+};
+
+function dibujar(canvas, series, titulo, yFijo) {
+  const dpr = devicePixelRatio, W = canvas.clientWidth, H = canvas.clientHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  const c = canvas.getContext("2d");
+  c.scale(dpr, dpr);
+  c.fillStyle = "#14141c"; c.fillRect(0, 0, W, H);
+  const ml = 50, mr = 10, mt = 22, mb = 22, w = W - ml - mr, h = H - mt - mb;
+  const ventana = Number($("ventana").value) || 20;
+  const tFin = datos.length ? datos[datos.length - 1].t : ventana;
+  const tIni = Math.max(0, tFin - ventana);
+  const vis = datos.filter(d => d.t >= tIni);
+  let yMin = Infinity, yMax = -Infinity;
+  vis.forEach(d => series.forEach(([k]) => { if (isFinite(d[k])) { yMin = Math.min(yMin, d[k]); yMax = Math.max(yMax, d[k]); } }));
+  if (yFijo) { yMin = Math.min(yMin, yFijo[0]); yMax = Math.max(yMax, yFijo[1]); }
+  if (!isFinite(yMin)) { yMin = 0; yMax = 1; }
+  if (yMax - yMin < 1e-6) { yMax += 1; yMin -= 1; }
+  const pad = (yMax - yMin) * 0.05; yMin -= pad; yMax += pad;
+  const X = t => ml + (t - tIni) / (tIni + ventana - tIni) * w;
+  const Y = y => mt + (1 - (y - yMin) / (yMax - yMin)) * h;
+
+  c.strokeStyle = "#262636"; c.fillStyle = "#9a9aa8"; c.font = "11px monospace"; c.lineWidth = 1;
+  for (let i = 0; i <= 5; i++) {
+    const y = yMin + (yMax - yMin) * i / 5, py = Y(y);
+    c.beginPath(); c.moveTo(ml, py); c.lineTo(ml + w, py); c.stroke();
+    c.fillText(y.toFixed(1), 4, py + 4);
+  }
+  for (let i = 0; i <= 5; i++) {
+    const t = tIni + ventana * i / 5, px = X(t);
+    c.beginPath(); c.moveTo(px, mt); c.lineTo(px, mt + h); c.stroke();
+    c.fillText(t.toFixed(1) + "s", px - 14, H - 6);
+  }
+  c.fillStyle = "#e6e6eb"; c.font = "12px system-ui";
+  let lx = ml;
+  c.fillText(titulo, lx, 15); lx += c.measureText(titulo).width + 16;
+  series.forEach(([k, nombre]) => {
+    const ult = vis.length ? vis[vis.length - 1][k] : NaN;
+    const txt = nombre + (isFinite(ult) ? " " + ult.toFixed(1) : "");
+    c.fillStyle = COL[k]; c.fillText(txt, lx, 15); lx += c.measureText(txt).width + 16;
+  });
+  series.forEach(([k]) => {
+    c.strokeStyle = COL[k]; c.lineWidth = k === "ref" ? 1.5 : 1.8; c.beginPath();
+    let pluma = false;
+    vis.forEach(d => {
+      if (!isFinite(d[k])) { pluma = false; return; }
+      pluma ? c.lineTo(X(d.t), Y(d[k])) : c.moveTo(X(d.t), Y(d[k]));
+      pluma = true;
+    });
+    c.stroke();
+  });
+}
+
+(function bucle() {
+  if (datos.length > 20000) datos = datos.slice(-12000);
+  dibujar($("c1"), [["ref", "ref"], ["thm", "θ modelo"], ["theta", "θ AS5600"], ["imu", "θ IMU"]], "Ángulo [°]");
+  dibujar($("c2"), [["u", "u PWM"], ["omega", "ω [°/s]"]], "Control", [0, 1]);
+  requestAnimationFrame(bucle);
+})();
+</script>
+</body>
+</html>

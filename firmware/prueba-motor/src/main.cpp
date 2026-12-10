@@ -1,7 +1,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 
-constexpr uint8_t AnalogPin = 34; // GPIO34: AS5600 OUT
+constexpr uint8_t AnalogPin = 32; // GPIO32: AS5600 OUT
 constexpr uint8_t Mpu6050Address = 0x68;
 constexpr uint32_t Period = 50;
 constexpr uint8_t pwmPin = 25; // GPIO2: Built-in LED

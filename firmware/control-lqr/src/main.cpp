@@ -3,12 +3,10 @@
 
 #include "ganancias_lqr.h"
 
-constexpr uint8_t AnalogPin = 34;      // GPIO34: AS5600 OUT
 constexpr uint8_t pwmPin = 25;         // GPIO25
 constexpr float TS = 0.01f;            // periodo de control [s]
 constexpr uint32_t TS_US = 10000;
-constexpr int SOBREMUESTREO = 16;
-constexpr float GRADOS_POR_CUENTA = 360.0f / 4095.0f;
+constexpr float GRADOS_POR_CUENTA = 360.0f / 4096.0f;
 constexpr int SENTIDO = 1;             // +1 si subir el brazo a mano hace crecer theta
 constexpr float THETA_COLGADO = 0.0f;     // theta medido desde la posicion colgada: 90 horizontal, 180 arriba
 constexpr float THETA_CORTE = 190.0f;
@@ -17,13 +15,14 @@ constexpr float U_MAX = 255.0f;
 constexpr uint8_t SCL_PIN = 22;
 constexpr uint8_t SDA_PIN = 21;
 constexpr uint8_t MPU = 0x68;
+constexpr uint8_t AS5600 = 0x36;      // encoder por I2C (RAW ANGLE, 12 bits)
 constexpr float LSB_G = 16384.0f;        // +-2 g
 constexpr float LSB_GRADOS_S = 131.0f;   // +-250 grados/s
 // ejes del MPU en el plano de giro del brazo: colgando, la gravedad cae sobre EJE_ABAJO
 constexpr int EJE_ABAJO = 1;
 constexpr int EJE_AVANCE = 0;
 constexpr float SIGNO_ABAJO = -1.0f;
-constexpr float SIGNO_AVANCE = 1.0f;
+constexpr float SIGNO_AVANCE = -1.0f;   // invertido: el angulo del acelerometro salia al reves del AS5600
 constexpr int EJE_GIRO = 2;
 constexpr float SIGNO_GIRO = 1.0f;       // +1 si subir el brazo a mano da omega positiva
 constexpr float ALFA_IMU = 0.98f;        // filtro complementario: peso del giroscopio
@@ -57,6 +56,7 @@ enum Modo { REPOSO, SECUENCIA_ESC, FIJA };
 Modo modo = REPOSO;
 
 int offset = 0;
+int ultimoRaw = 0;
 float cuentaCont = 0.0f;   // cuenta desenvuelta: sigue contando al pasar de 180 grados
 float ref = THETA_COLGADO;
 bool imuOk = false;
@@ -80,11 +80,24 @@ int deltaEnvuelto(int raw, int base) {
   return d;
 }
 
+// RAW ANGLE del AS5600 (0..4095); si falla la lectura repite la anterior
+int leerRaw() {
+  Wire.beginTransmission(AS5600);
+  Wire.write(0x0C);
+  if (Wire.endTransmission(false) == 0 && Wire.requestFrom(AS5600, (uint8_t)2) == 2) {
+    const uint8_t alto = Wire.read();
+    const uint8_t bajo = Wire.read();
+    ultimoRaw = ((alto & 0x0F) << 8) | bajo;
+  }
+  return ultimoRaw;
+}
+
 void capturarCero() {
-  const int base = analogRead(AnalogPin);
+  const int base = leerRaw();
   long suma = 0;
   for (int i = 0; i < 64; i++) {
-    suma += deltaEnvuelto(analogRead(AnalogPin), base);
+    suma += deltaEnvuelto(leerRaw(), base);
+    delay(1);
   }
   offset = (base + (int)lround(suma / 64.0) + 4096) % 4096;
   cuentaCont = offset;
@@ -94,11 +107,7 @@ void capturarCero() {
 float leerTheta() {
   const long base = lroundf(cuentaCont);
   const int baseMod = (int)(((base % 4096) + 4096) % 4096);
-  long suma = 0;
-  for (int i = 0; i < SOBREMUESTREO; i++) {
-    suma += deltaEnvuelto(analogRead(AnalogPin), baseMod);
-  }
-  cuentaCont = base + (float)suma / SOBREMUESTREO;
+  cuentaCont = base + deltaEnvuelto(leerRaw(), baseMod);
   return THETA_COLGADO + SENTIDO * GRADOS_POR_CUENTA * (cuentaCont - offset);
 }
 
@@ -158,7 +167,6 @@ void calibrarImu() {
 }
 
 void iniciarImu() {
-  Wire.begin(SDA_PIN, SCL_PIN, 400000);
   imuOk = escribirRegistro(0x6B, 0x00)   // despierta
        && escribirRegistro(0x1A, 0x03)   // DLPF 44 Hz
        && escribirRegistro(0x1B, 0x00)
@@ -294,10 +302,10 @@ void setup() {
   Serial.begin(115200);
   ledcAttach(pwmPin, 20000, 8);
   motor(0);
-  pinMode(AnalogPin, INPUT);
-  analogReadResolution(12);
-  analogSetPinAttenuation(AnalogPin, ADC_11db);
+  Wire.begin(SDA_PIN, SCL_PIN, 400000);
   delay(500);
+  Wire.beginTransmission(AS5600);
+  Serial.println(Wire.endTransmission() == 0 ? "#as5600 ok" : "#as5600 no responde en 0x36: revisar SDA 21, SCL 22 y 3V3");
   capturarCero();   // el brazo debe estar colgando quieto al encender
   iniciarImu();
   Serial.println(imuOk ? "#imu ok" : "#imu no responde: revisar SDA 21, SCL 22 y 3V3");
@@ -315,7 +323,7 @@ void loop() {
     }
     if (millis() - tReposo >= 200) {
       tReposo = millis();
-      Serial.printf("#reposo theta=%.2f adc=%d mv=%u imu=%.2f omega=%.1f\n", leerTheta(), analogRead(AnalogPin), analogReadMilliVolts(AnalogPin), thetaImu, omegaImu);
+      Serial.printf("#reposo theta=%.2f raw=%d imu=%.2f omega=%.1f\n", leerTheta(), ultimoRaw, thetaImu, omegaImu);
     }
     return;
   }

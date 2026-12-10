@@ -1,7 +1,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 
-constexpr uint8_t AnalogPin = 34;      // GPIO34: AS5600 OUT
+constexpr uint8_t AnalogPin = 32;      // GPIO32: AS5600 OUT
 constexpr uint8_t pwmPin = 25;         // GPIO25
 constexpr float TS = 0.01f;            // periodo de control [s]
 constexpr uint32_t TS_US = 10000;
