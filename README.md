@@ -30,6 +30,7 @@ Cada controlador parte del anterior:
     control/                     identificación, diseño, simulación y figuras (MATLAB)
     procesamiento/               monitores, captura y datos/ (CSV de los ensayos)
     docs/                        notas del proyecto (enlace al vault de Obsidian)
+    informe/                     informe de la entrega 2 (LaTeX IEEEtran: main.tex, main.pdf y figuras/)
 
 ### control/ (MATLAB)
 

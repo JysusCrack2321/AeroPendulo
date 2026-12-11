@@ -1,0 +1,256 @@
+\documentclass[conference,letterpaper]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla,es-nodecimaldot]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,babel}
+\captionsetup{font=footnotesize}
+\setlist{nosep,leftmargin=*}
+\graphicspath{{figuras/}}
+\newcommand{\un}[1]{\ensuremath{\,\mathrm{#1}}}
+
+\begin{document}
+
+\title{Del PID al control robusto y adaptativo de un aeropéndulo: PID, $\mathcal{H}_\infty$ y MRAC indirecto}
+
+\author{
+\IEEEauthorblockN{Janpier Sebastián Zúñiga Ramos, Isaac Jordán Oviedo, Luis Felipe Vargas Bernal, Jesús Manuel Aragón}
+\IEEEauthorblockA{Departamento de Ingeniería Mecánica y Mecatrónica, Universidad Nacional de Colombia\\
+Técnicas de Control --- Prof. Jorge Sofrony --- Bogotá D.C., diciembre de 2026}
+}
+
+\maketitle
+
+\begin{abstract}
+Se comparan tres controladores para la posición angular de un aeropéndulo con un actuador que satura: el PID de la primera entrega, un $\mathcal{H}_\infty$ por realimentación de estado con integrador y un control adaptativo por modelo de referencia indirecto (MRAC). Los dos últimos se construyen sobre el LQR del proyecto: realimentan posición (encoder AS5600) y velocidad (giroscopio del MPU6050), el $\mathcal{H}_\infty$ añade un integrador y diseña contra la peor perturbación, y el MRAC toma como modelo de referencia el lazo cerrado del LQR y recalcula sus ganancias con parámetros de la planta estimados en línea. En simulación no lineal con saturación y ruido de sensores, el $\mathcal{H}_\infty$ es el mejor compromiso: sigue los escalones con error final de $0.05^\circ$ y rechaza un cambio de masa con una caída de $4.2^\circ$, frente a $18.8^\circ$ del PID. El MRAC se comporta como el LQR con la planta nominal y, ante el cambio de masa, reduce el error que deja el LQR de $13.7^\circ$ a $0.5^\circ$, pero no lo anula: la modificación $\sigma$ mantiene acotadas las estimaciones a costa de un error de ganancia que no se hace cero. Se analiza además qué pasa sin saturación, con la saturación completa del actuador y con la saturación reducida de las pruebas, y por qué el anti-\emph{windup} es necesario.
+\end{abstract}
+
+\section{Introducción}
+
+El aeropéndulo es un brazo que gira alrededor de un pivote horizontal y lleva en su extremo un motor con hélice. Su dinámica cambia con el ángulo, porque el par del peso depende de $\sin\theta$, y por encima de la horizontal es inestable. La hélice solo empuja en un sentido y el ciclo útil del motor está acotado, de modo que la saturación es parte del problema de control.
+
+En la primera entrega se controló el brazo con un PID diseñado por lugar de las raíces~\cite{entrega1}. Este trabajo continúa esa línea (Fig.~\ref{fig:cadena}). El PID solo mide el ángulo. El LQR del proyecto añade la velocidad angular medida por el giroscopio y programa sus ganancias con la referencia. Sobre esa misma estructura se construyen los dos controladores de esta entrega: un $\mathcal{H}_\infty$, que añade un integrador y garantiza una atenuación de perturbaciones en el peor caso, y un MRAC indirecto, que usa el lazo cerrado del LQR como modelo de referencia y estima en línea los parámetros de la planta para recalcular las ganancias. Los tres se comparan con los mismos ensayos y la misma simulación no lineal, con énfasis en la señal de error, la señal de control con saturación, el \emph{windup} y la robustez ante un cambio de masa.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+  caja/.style={draw, rounded corners, align=center, minimum height=10mm, text width=19mm, fill=gray!8, inner sep=2pt},
+  flecha/.style={-{Stealth}, thick}]
+\node[caja] (pid) at (0,0) {\textbf{PID}\\mide $\theta$};
+\node[caja] (lqr) at (2.6,0) {\textbf{LQR}\\$+\,\omega$ (IMU)\\$+\,u_0(r)$, $K(r)$};
+\node[caja] (hinf) at (5.6,0.75) {$\boldsymbol{\mathcal{H}_\infty}$\\$+\,\int e$\\peor perturbación};
+\node[caja] (mrac) at (5.6,-0.75) {\textbf{MRAC ind.}\\$A_m=A-BK_{lqr}$\\$+\,\hat\vartheta$ en línea};
+\draw[flecha] (pid) -- (lqr);
+\draw[flecha] (lqr.east) -- (hinf.west);
+\draw[flecha] (lqr.east) -- (mrac.west);
+\end{tikzpicture}
+\caption{Continuidad entre los controladores. $\theta$ del encoder, $\omega$ del giroscopio del MPU6050.}
+\label{fig:cadena}
+\end{figure}
+
+\section{Planta, actuador y no idealidades}
+
+El brazo pesa $31.7\un{g}$, su centro de masa está a $d=24.5\un{mm}$ del pivote y el motor a $R=130.7\un{mm}$. El ángulo lo mide un AS5600 leído por I$^2$C (12 bits) y la velocidad, el giroscopio del MPU6050 a $\pm2000^\circ/\mathrm{s}$ (a $\pm250^\circ/\mathrm{s}$ se saturaba cuando el brazo caía desde arriba). Un ESP32 cierra el lazo cada $T_s=10\un{ms}$. Con $\theta$ medido desde la posición colgada ($90^\circ$ horizontal, $180^\circ$ arriba),
+\begin{equation}
+I\ddot\theta = F(u)\,R - mgd\sin\theta - b\dot\theta ,
+\label{eq:modelo}
+\end{equation}
+con $F(u)$ el empuje identificado como una parábola en el ciclo útil $u$ (Fig.~\ref{fig:pid_banco}a), $mgd/I=93.8\un{s^{-2}}$ y $b/I=0.90\un{s^{-1}}$~\cite{entrega1}. Linealizado en la referencia $r$, con estado $x=[\theta-r,\ \omega]^\top$,
+\begin{equation}
+A(r)=\begin{bmatrix}0&1\\-\tfrac{mgd}{I}\cos r & -\tfrac{b}{I}\end{bmatrix},\quad
+B(r)=\begin{bmatrix}0\\k(r)\end{bmatrix},
+\label{eq:lineal}
+\end{equation}
+con $k=F'(u_0)R/I$, y el ciclo útil de equilibrio $u_0(r)$ resuelve $F(u_0)R=mgd\sin r$.
+
+\textbf{Saturación.} El ciclo útil va de $0$ a $u_{max}=255$. El equilibrio más exigente es la horizontal, con $u_0(90^\circ)=78$, así que quedan $177$ unidades para corregir. Esto limita el cambio de masa posible: a $65\un{mm}$ del pivote se pueden agregar como máximo unos $28\un{g}$ antes de que el brazo no pueda sostenerse en $90^\circ$; los ensayos de robustez usan $3\un{g}$. Durante las pruebas iniciales en el banco se usó una saturación reducida de $102$ ($40\%$) por seguridad; la Sección~\ref{sec:saturacion} compara ambos casos con el actuador sin saturación.
+
+\textbf{Simulación.} Los controladores se comparan sobre el modelo no lineal~(\ref{eq:modelo}) integrado con Runge-Kutta, con el lazo discreto a $T_s$, la saturación, la cuantización del encoder, ruido de $0.1^\circ$ en el ángulo y de $1.5^\circ/\mathrm{s}$ en el giroscopio.
+
+\section{PID (primera entrega)}
+
+El PID realimenta solo $\theta$:
+\begin{equation}
+u = K_p(\beta r-\theta) + K_i\!\int (r-\theta)\,dt - K_d\,\frac{s}{T_fs+1}\,\theta ,
+\end{equation}
+con $K_p=1$, $K_i=1$, $K_d=0.2$, $T_f=0.02\un{s}$ y $\beta=0$, obtenidos por lugar de las raíces~\cite{entrega1}. Con $\beta=0$ la referencia entra solo por el integrador, lo que evita el sobrepico que volteaba el brazo. El integrador tiene anti-\emph{windup} por integración condicional: no integra cuando $u$ está saturada y el error la empujaría más allá del límite. En el banco sigue escalones entre $45^\circ$ y $135^\circ$ con error final menor a $0.4^\circ$ (Fig.~\ref{fig:pid_banco}b). Sus ganancias son fijas y fueron elegidas para la planta nominal; su debilidad es la lentitud del integrador para rechazar perturbaciones y el límite de estabilidad cerca de $145^\circ$.
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.36\columnwidth}\includegraphics[width=\linewidth]{id_01_actuador.png}\caption{}\end{subfigure}\hfill
+\begin{subfigure}{0.62\columnwidth}\includegraphics[width=\linewidth]{exp_pid_escalones150_20261106_124411.png}\caption{}\end{subfigure}
+\caption{(a) Empuje identificado $F(u)$. (b) PID en el banco: escalones de $45^\circ$ a $150^\circ$ (ensayo del 6 de noviembre, saturación en $255$).}
+\label{fig:pid_banco}
+\end{figure}
+
+\section{LQR: el puente}
+
+El LQR realimenta el estado completo, $u = u_0(r) - K_\theta(r)(\theta-r) - K_\omega(r)\,\omega$. La prealimentación $u_0(r)$ sostiene el peso y la realimentación corrige alrededor del equilibrio; $K(r)$ se obtiene con \texttt{dlqr} sobre~(\ref{eq:lineal}) discretizada por ZOH en diez ángulos entre $30^\circ$ y $160^\circ$, con pesos de Bryson ($10^\circ$, $90^\circ/\mathrm{s}$, $10$ unidades de ciclo útil), y se interpola con la referencia. En $90^\circ$, $K_\theta=0.93$ y $K_\omega=0.17$, con polos de lazo cerrado en $-7.8\pm4.5j$. Comparado con el PID, $K_\omega\,\omega$ cumple el papel de la acción derivativa, pero con una velocidad medida en vez de derivada del ángulo, y la prealimentación reemplaza al integrador como fuente del ciclo útil de equilibrio. Esa es precisamente su limitación: sin integrador, cualquier error en $u_0$ (otra masa, otro empuje) deja un error estacionario. Los dos controladores siguientes corrigen esa debilidad por caminos distintos.
+
+\section{Control $\mathcal{H}_\infty$ por realimentación de estado}
+
+El $\mathcal{H}_\infty$ aumenta el estado del LQR con la integral del error, $x=[\xi,\ \theta-r,\ \omega]^\top$ con $\xi_{k+1}=\xi_k+T_s(\theta_k-r)$, y considera una perturbación $w$ en la entrada (un error de ciclo útil, que es lo que produce un cambio de masa o de empuje). Con la salida de desempeño
+\begin{equation}
+z = \left[\frac{\xi}{\xi_{max}},\ \frac{\theta-r}{\theta_{max}},\ \frac{\omega}{\omega_{max}},\ \frac{u}{u_{max}}\right]^\top ,
+\end{equation}
+los mismos pesos de Bryson del LQR y $w$ normalizada por $d_{max}=10$ unidades de ciclo útil, se busca $u=-Kx$ tal que $\|T_{zw}\|_\infty<\gamma$. En discreto es un juego de suma cero, $\min_u\max_w\sum(\|z\|^2-\gamma^2\|w\|^2)$, cuya solución es una ecuación de Riccati con peso indefinido $\mathrm{diag}(R,-\gamma^2)$~\cite{zhou}. Se busca por bisección el $\gamma_{min}$ factible en cada ángulo ($1.00$–$1.10$) y se diseña con $\gamma=1.2\,\gamma_{min}$. Con $\gamma\to\infty$ el diseño se reduce al LQR con integrador. En $90^\circ$, $K_i=1.59$, $K_\theta=1.97$ y $K_\omega=0.38$ (Fig.~\ref{fig:hinf}a). La ley en el firmware es $u=u_0(r)-K_i\xi-K_\theta(\theta-r)-K_\omega\omega$, con el mismo anti-\emph{windup} condicional del PID. Ante una perturbación de $10$ unidades en $90^\circ$, el $\mathcal{H}_\infty$ termina a $0.4^\circ$ y el LQR a $10.8^\circ$; el precio es más sobrepico ($11\%$ frente a $0.4\%$ en un escalón de $15^\circ$) porque el integrador y las ganancias mayores aceleran el lazo. Con $\pm15\%$ en $I$, $b\times0.5$–$2$, $\pm20\%$ en el empuje y $-10/+30\%$ en $mgd$, el peor radio espectral es $0.997$: estable en todas las combinaciones (Fig.~\ref{fig:hinf}b).
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.49\columnwidth}\includegraphics[width=\linewidth]{hinf_d01_ganancias.png}\caption{}\end{subfigure}\hfill
+\begin{subfigure}{0.49\columnwidth}\includegraphics[width=\linewidth]{hinf_d03_robustez.png}\caption{}\end{subfigure}
+\caption{$\mathcal{H}_\infty$: (a) ganancias programadas y nivel de atenuación $\gamma$; (b) peor radio espectral frente al LQR con la planta perturbada.}
+\label{fig:hinf}
+\end{figure}
+
+\section{MRAC indirecto sobre el LQR}
+
+\textbf{Modelo de referencia.} El comportamiento deseado es el del LQR con la planta nominal: $\dot x_m = A_m(r)\,x_m$, con $A_m=A(r)-B(r)K_{lqr}(r)$.
+
+\textbf{Estimador.} La planta~(\ref{eq:modelo}) es lineal en sus parámetros:
+\begin{equation}
+\dot\omega = \vartheta_1 F(u) - \vartheta_2\sin\theta - \vartheta_3\,\omega + \vartheta_4 = \vartheta^\top\phi ,
+\end{equation}
+con $\vartheta_1=R/I$, $\vartheta_2=mgd/I$, $\vartheta_3=b/I$ y un sesgo $\vartheta_4$ que recoge pares no modelados. Se estima $\rho=\vartheta/\vartheta_{nom}$ (vale $1$ con la planta nominal) con un estimador serie-paralelo y la ley de Lyapunov~\cite{astrom}:
+\begin{align}
+\dot{\hat\omega} &= \lambda(\omega-\hat\omega) + \hat\vartheta^\top\phi ,\\
+\dot{\hat\rho} &= \Gamma\,(\vartheta_{nom}\odot\phi)\,(\omega-\hat\omega) - \sigma(\hat\rho-\rho_0) ,
+\end{align}
+con $\lambda=20\un{s^{-1}}$. El regresor usa el ciclo útil \emph{aplicado}, de modo que la estimación sigue siendo válida con $u$ saturada; esa es una ventaja del esquema indirecto. Además, $\hat\vartheta_1$ no se adapta mientras $u$ está saturada, hay una zona muerta de $3^\circ/\mathrm{s}$ (el ruido del giroscopio) y $\hat\rho$ se proyecta a una caja.
+
+\textbf{Ley de control.} Por equivalencia cierta, con $\hat A$ y $\hat B$ calculadas con $\hat\vartheta$, las ganancias se recalculan para que $\hat A-\hat BK=A_m$, y el equilibrio se obtiene de $\hat\vartheta_1F(\hat u_0)=\hat\vartheta_2\sin r-\hat\vartheta_4$:
+\begin{gather}
+\hat K_\theta=\frac{-\hat\vartheta_2\cos r - a_{m,21}}{\hat b},\qquad
+\hat K_\omega=\frac{-\hat\vartheta_3 - a_{m,22}}{\hat b},\\
+u=\hat u_0-\hat K_\theta(\theta-r)-\hat K_\omega\,\omega ,
+\end{gather}
+donde $\hat b=\hat\vartheta_1F'(\hat u_0)$ y $a_{m,ij}$ son los elementos de $A_m$ (con $\hat\vartheta_2$ y $\hat\vartheta_3$ en las unidades de~(\ref{eq:lineal})).
+Con $\hat\rho=\rho_0$ estas ganancias son exactamente las del LQR: el MRAC es un LQR que se reajusta solo.
+
+\textbf{Modificación $\sigma$.} La ley de Lyapunov pura garantiza que el error de seguimiento converge, pero no que los parámetros estimados queden acotados: con ruido o perturbaciones persistentes pueden derivar sin cota. El término $-\sigma(\hat\rho-\rho_0)$, con $\sigma=0.05\un{s^{-1}}$, lo impide; el precio es que la fuga empuja las estimaciones hacia los nominales aunque la planta haya cambiado, de modo que el error de estimación (y con él el error de ganancia y el error estacionario) no se anula (Fig.~\ref{fig:sigma}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{mraci_d02_sigma.png}
+\caption{MRAC indirecto con y sin modificación $\sigma$: ángulo, parámetros estimados (punteado: valor real tras agregar $3\un{g}$ en $t=25\un{s}$) y error.}
+\label{fig:sigma}
+\end{figure}
+
+\section{Señal de error y señal de control}
+
+La Fig.~\ref{fig:escalones} muestra los cuatro controladores en la misma secuencia de escalones, con la señal de error y la señal de control. El LQR y el MRAC asientan en $0.5\un{s}$ con $6\%$ de sobrepico: con la planta nominal las estimaciones del MRAC se quedan en sus valores nominales y sus ganancias son las del LQR, como se buscaba. El $\mathcal{H}_\infty$ asienta en $1.3\un{s}$ con más sobrepico ($18\%$) por el integrador, y es el que pide los mayores picos de control en el instante de cada escalón, cuando la prealimentación $u_0(r)$ salta. El PID tarda unos $3.6\un{s}$ porque toda la acción para llegar a la referencia viene del integrador. En esta secuencia, con escalones de $15$ a $45^\circ$, ningún controlador llega a $255$.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{comp_01_escalones_error_control.png}
+\caption{Simulación no lineal con saturación en $255$ y ruido de sensores. Escalones de $45^\circ$ a $135^\circ$: ángulo, error $e=r-\theta$ y señal de control.}
+\label{fig:escalones}
+\end{figure}
+
+\section{Saturación del actuador y windup}\label{sec:saturacion}
+
+Se comparan tres actuadores: sin saturación (el ciclo útil puede pasar de $255$; el empuje se extiende con la pendiente identificada en $255$), con la saturación completa ($255$) y con la saturación reducida de las pruebas ($102$). En los tres el ciclo útil no baja de $0$, porque la hélice no empuja hacia atrás.
+
+\textbf{Escalón grande.} En un escalón de $30^\circ$ a $135^\circ$ (Fig.~\ref{fig:sat}a y Tabla~\ref{tab:sat}), el PID nunca pasa de $82$ unidades: su integrador sube el ciclo útil despacio, así que la saturación no lo afecta. El LQR y el MRAC piden un pico de $264$ en el instante del escalón; con $255$ casi no se nota y con $102$ el asentamiento pasa de $0.38$ a $0.46\un{s}$. El $\mathcal{H}_\infty$ pide el pico mayor, $532$. Sin saturación ese golpe produce más sobrepico y un asentamiento más largo; la saturación lo recorta y, en este caso, la respuesta incluso mejora. Sin saturación todo sería un poco más rápido solo para el LQR y el MRAC, y nada para el PID: lo que más cambia con la saturación no son los escalones, sino el margen frente a perturbaciones grandes (el límite de masa pasa de $28\un{g}$ con $255$ a $4.2\un{g}$ con $102$) y el \emph{windup}.
+
+\begin{table}[t]
+\centering
+\caption{Escalón de $30^\circ$ a $135^\circ$ con los tres actuadores}
+\label{tab:sat}
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & $u$ pedida máx. & \multicolumn{3}{c}{asentamiento [s] / sobrepico [\%]} \\
+ & & sin saturación & $255$ & $102$ \\
+\midrule
+PID & 82 & 7.5 / 12 & 7.5 / 12 & 7.5 / 12 \\
+LQR & 264 & 0.38 / 0.1 & 0.38 / 0.1 & 0.46 / 0.1 \\
+$\mathcal{H}_\infty$ & 532 & 2.5 / 4.1 & 2.0 / 3.1 & 1.1 / 2.1 \\
+MRAC & 264 & 0.37 / 0.3 & 0.37 / 0.2 & 0.46 / 0.2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\linewidth]{sat_01_escalon_actuadores.png}\caption{}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\linewidth]{sat_02_windup.png}\caption{}\label{fig:windup}\end{subfigure}
+\caption{Efecto de la saturación. (a) Escalón de $30^\circ$ a $135^\circ$ y regreso a $45^\circ$ sin saturación, con saturación en $255$ y en $102$: ángulo y señal de control. (b) \emph{Windup}: el brazo se sostiene a mano en $45^\circ$ entre $3$ y $9\un{s}$ con $r=90^\circ$ y luego se suelta; línea continua con anti-\emph{windup}, punteada sin él.}
+\label{fig:sat}
+\end{figure*}
+
+\textbf{Windup.} El \emph{windup} aparece cuando el actuador no puede seguir la orden del controlador y el integrador sigue acumulando error. Para mostrarlo se simula que se sostiene el brazo a mano en $45^\circ$ durante $6\un{s}$, con la referencia en $90^\circ$, y luego se suelta (Fig.~\ref{fig:windup}). Mientras el brazo está sostenido el error no baja, el integrador crece y el ciclo útil pedido sube hasta la saturación.
+\begin{itemize}
+\item \emph{Sin anti-}\emph{windup}, el integrador crece sin límite; al soltar, el ciclo útil queda saturado mucho después de que el brazo pasa la referencia y el brazo da la vuelta completa (en el banco, el firmware corta el motor a $190^\circ$). Pasa con el PID y con el $\mathcal{H}_\infty$, con las dos saturaciones.
+\item \emph{Sin saturación} tampoco se salva: el integrador se carga igual y al soltar el empuje es enorme. Un actuador más potente no sustituye al anti-\emph{windup}.
+\item \emph{Con anti-}\emph{windup} por integración condicional (no se integra cuando $u$ está saturada y el error la empujaría más allá del límite), el integrador se congela. Con $u_{max}=102$ ambos controladores vuelven a la referencia con sobrepasos de $4^\circ$. Con $u_{max}=255$ el $\mathcal{H}_\infty$ vuelve con un sobrepaso de $47^\circ$, pero el PID da la vuelta: su integrador se congela en el valor que mantiene $u=255$ con el brazo en $45^\circ$ (unas $300$ unidades, porque con $\beta=0$ la acción proporcional resta $K_p\theta$), mientras el equilibrio en $90^\circ$ solo necesita unas $170$. Cuanto más alta la saturación, más se carga el integrador antes de congelarse.
+\end{itemize}
+El anti-\emph{windup} es, por tanto, indispensable en los dos controladores con integrador, y con la saturación completa el del PID conviene reforzarlo, por ejemplo acotando el propio estado del integrador a $[0,\ u_{max}]$, de modo que no pueda guardar más ciclo útil del que el motor puede dar. El MRAC no tiene integrador, pero tiene un problema análogo en el estimador, que se resuelve igual: no adaptar la ganancia del actuador mientras $u$ está saturada.
+
+\section{Robustez: cambio de masa}\label{sec:robustez}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{comp_03_cambio_masa.png}
+\caption{Masa de $3\un{g}$ agregada a $65\un{mm}$ del pivote en $t=15\un{s}$ con el lazo cerrado ($r=120^\circ$).}
+\label{fig:masa}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Resumen de la simulación no lineal}
+\label{tab:resumen}
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & PID & LQR & $\mathcal{H}_\infty$ & MRAC \\
+\midrule
+RMS$(e)$ escalones [$^\circ$] & 1.07 & 0.05 & 0.16 & 0.06 \\
+Asentamiento medio [s] & 3.6 & 0.5 & 1.3 & 0.5 \\
+Sobrepico máximo [\%] & 46 & 6 & 18 & 6 \\
+Caída con $+3\un{g}$ [$^\circ$] & 18.8 & 13.8 & 4.2 & 5.3 \\
+$|e|$ final con $+3\un{g}$ [$^\circ$] & 0.04 & 13.7 & 0.04 & 0.49 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La Fig.~\ref{fig:masa} y la Tabla~\ref{tab:resumen} resumen el ensayo que pide el curso: agregar masa con el lazo cerrado. El LQR, sin integrador, queda $13.7^\circ$ por debajo de la referencia: su prealimentación $u_0(r)$ corresponde al brazo sin la masa. El PID corrige el error, pero su integrador lento deja caer el brazo $18.8^\circ$ antes de recuperarlo. El $\mathcal{H}_\infty$ cae solo $4.2^\circ$ y vuelve a la referencia: fue diseñado justamente contra una perturbación en la entrada, y un cambio de masa equivale a eso. El MRAC cae $5.3^\circ$, reconoce el cambio (su $\hat\rho_2$, el peso, sube a $1.07$, cerca del valor real $1.08$), recalcula sus ganancias y su equilibrio, y reduce el error del LQR de $13.7^\circ$ a $0.5^\circ$.
+
+Pero no lo anula, y eso es lo esperable. La modificación $\sigma$ empuja las estimaciones hacia los nominales aunque la planta haya cambiado: $\hat\rho_1$ queda en $0.92$ cuando el valor real es $0.87$. Ese error de ganancia hace que $\hat u_0$ no sea exactamente el equilibrio nuevo y, como el MRAC no tiene integrador que lo compense, el ángulo queda medio grado por debajo. Con $\sigma=0$ el error residual baja ($0.8^\circ$ frente a $1.2^\circ$ en el ensayo de la Fig.~\ref{fig:sigma}), pero se pierde la garantía de que las estimaciones queden acotadas. Es el compromiso clásico del control adaptativo robusto~\cite{ioannou}: robustez a cambio de un error que no llega a cero.
+
+\section{Discusión}
+
+\textbf{Centro de masa.} El término $mgd\sin\theta$ es a la vez la fuente de la inestabilidad sobre la horizontal y la razón de que la planta sea estable abajo. Bajar el centro de masa del brazo (más peso hacia el lado opuesto al motor o más cerca del pivote) reduce $mgd/I$: aleja el polo inestable de $150^\circ$ y reduce el empuje de equilibrio, lo que deja más margen frente a la saturación; subirlo hace lo contrario. Por la misma razón, el ensayo de masa tiene un límite físico (unos $28\un{g}$ a $65\un{mm}$ con $u_{max}=255$, y solo $4.2\un{g}$ con la saturación de prueba): más allá, ningún controlador puede sostener el brazo, porque el problema ya no es de control sino de autoridad del actuador.
+
+\textbf{Cuando algo sale perfecto, algo está mal.} En la simulación el LQR, el $\mathcal{H}_\infty$ y el MRAC siguen los escalones con errores de centésimas de grado, aun con saturación, ruido y cuantización. No se espera eso en el banco: el modelo no incluye la fricción seca del pivote, los roces ni las imperfecciones del montaje, y el PID, el único probado en el banco hasta ahora, tuvo allí errores de décimas de grado y oscilaciones a $150^\circ$ que la simulación ideal no mostraba. Por eso las cifras de la Tabla~\ref{tab:resumen} sirven para comparar los controladores entre sí, no como predicción absoluta, y la comparación definitiva es la del banco.
+
+\textbf{Fricción estática.} El pivote tiene fricción seca (\emph{stiction}): por debajo de cierto par el brazo no se mueve. Con controladores sin integrador esto deja un error estacionario pequeño; con integrador, el error acumulado termina venciendo la fricción, a veces con un pequeño salto (\emph{stick-slip}). En el MRAC, el parámetro de sesgo $\vartheta_4$ absorbe la parte constante de ese par, pero no su discontinuidad.
+
+\section{Resultados en el banco}
+
+Los tres controladores están implementados en un único firmware para el ESP32, que permite cambiar de controlador y de referencia en marcha desde la terminal (\texttt{C pid}, \texttt{C hinf}, \texttt{C mrac}, \texttt{T 120}). El controlador entrante arranca desde el ciclo útil que aplicaba el anterior, sin saltos. Un monitor grafica en vivo el ángulo, el error y la señal de control con la saturación, y guarda cada ensayo. % Insertar aquí la figura de banco: control/graficar_banco.m sobre procesamiento/datos/unificado_*.csv
+
+\section{Conclusiones}
+
+\begin{itemize}
+\item El LQR conecta el PID con los controladores modernos: añade la velocidad medida y la prealimentación del peso, pero sin integrador queda expuesto a cualquier error de modelo, como un cambio de masa ($13.7^\circ$ de error).
+\item El $\mathcal{H}_\infty$ es el mejor compromiso en el aeropéndulo: el integrador anula el error estacionario y el diseño contra la peor perturbación en la entrada limita la caída ante un cambio de masa a $4.2^\circ$, frente a $18.8^\circ$ del PID, sin perder estabilidad en ninguna de las combinaciones de parámetros probadas.
+\item El MRAC indirecto se comporta como el LQR cuando la planta es la nominal e identifica el cambio cuando no lo es: reduce el error del LQR ante el cambio de masa de $13.7^\circ$ a $0.5^\circ$. No lo anula: la modificación $\sigma$ mantiene acotadas las estimaciones a costa de un error de ganancia que no se hace cero, y sin integrador ese error queda en el ángulo.
+\item La saturación casi no cambia los escalones, pero decide qué pasa ante perturbaciones grandes. Sin anti-\emph{windup}, sostener el brazo unos segundos basta para que al soltarlo dé la vuelta completa, con cualquier saturación e incluso sin ella. Con la saturación completa, el anti-\emph{windup} por integración condicional salva al $\mathcal{H}_\infty$ pero no al PID, cuyo integrador conviene además acotar.
+\end{itemize}
+
+\begin{thebibliography}{9}
+\bibitem{entrega1} J. S. Zúñiga, I. Jordán, L. F. Vargas y J. M. Aragón, ``Control PID de un aeropéndulo'', Técnicas de Control, Universidad Nacional de Colombia, nov. 2026.
+\bibitem{ioannou} P. A. Ioannou y J. Sun, \emph{Robust Adaptive Control}. Prentice Hall, 1996.
+\bibitem{zhou} K. Zhou y J. C. Doyle, \emph{Essentials of Robust Control}. Prentice Hall, 1998.
+\bibitem{astrom} K. J. Åström y B. Wittenmark, \emph{Adaptive Control}, 2.ª ed. Addison-Wesley, 1995.
+\end{thebibliography}
+
+\end{document}
