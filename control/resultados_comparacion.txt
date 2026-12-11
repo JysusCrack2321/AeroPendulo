@@ -1,20 +1,16 @@
-Planta no lineal con saturacion u_max = 102 duty y ruido de sensores
+Planta no lineal con saturacion u_max = 255 duty y ruido de sensores
 
 Secuencia [45 90 120 135 120 90 45] (8 s por escalon):
   controlador       RMS(e) [°]  |e| final [°]  Mp max [%]  ts medio [s]  u saturada [%]
   PID                    1.07          0.14        46.2         3.59            0.0
-  LQR                    0.05          0.04         5.9         0.46            0.1
-  H-inf                  0.14          0.05        17.8         1.13            0.3
-  MRAC indirecto         0.06          0.05         6.1         0.46            0.1
-
-Windup: brazo sostenido entre 3 y 8 s (-35 duty) con r = 90, luego se suelta:
-  PID   con anti-windup: sobrepaso tras soltar   9.1 grados, |e|<2 desde  1.88 s | sin anti-windup: sobrepaso 422.2 grados, |e|<2 desde 16.99 s
-  H-inf con anti-windup: sobrepaso tras soltar   5.7 grados, |e|<2 desde  1.96 s | sin anti-windup: sobrepaso 395.6 grados, |e|<2 desde 16.99 s
+  LQR                    0.05          0.04         5.9         0.46            0.0
+  H-inf                  0.16          0.05        17.8         1.26            0.0
+  MRAC indirecto         0.06          0.05         6.1         0.46            0.0
 
 Cambio de masa en marcha (+3 g a 65 mm en t = 15 s, r = 120):
   PID               desvio pico  18.78 grados, |e| medio en 30-40 s  0.04 grados, u saturada  0.0 %
   LQR               desvio pico  13.81 grados, |e| medio en 30-40 s 13.68 grados, u saturada  0.0 %
-  H-inf             desvio pico   4.22 grados, |e| medio en 30-40 s  0.04 grados, u saturada  0.0 %
+  H-inf             desvio pico   4.21 grados, |e| medio en 30-40 s  0.04 grados, u saturada  0.0 %
   MRAC indirecto    desvio pico   5.30 grados, |e| medio en 30-40 s  0.49 grados, u saturada  0.0 %
 
 Friccion seca de 30 grados/s^2 en el pivote:

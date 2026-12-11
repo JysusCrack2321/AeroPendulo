@@ -3,6 +3,9 @@
 
 #include "ganancias_hinf.h"
 #include "mrac_ind.h"
+namespace lqr {
+#include "ganancias_lqr.h"
+}
 
 constexpr uint8_t pwmPin = 25;
 constexpr float TS = 0.01f;
@@ -11,7 +14,7 @@ constexpr float GRADOS_POR_CUENTA = 360.0f / 4096.0f;
 constexpr int SENTIDO = 1;
 constexpr float THETA_COLGADO = 0.0f;
 constexpr float THETA_CORTE = 190.0f;
-constexpr float U_MAX = 102.0f;          // 40 % de 255, p.u_max de control/parametros.m
+constexpr float U_MAX = 255.0f;
 
 constexpr uint8_t SCL_PIN = 22;
 constexpr uint8_t SDA_PIN = 21;
@@ -205,7 +208,9 @@ float u0Ref(float r) {
 }
 
 float empuje(float u) {
-  return fmaxf(F_CUAD[0] * u * u + F_CUAD[1] * u + F_CUAD[2], 0.0f);
+  const float ua = fminf(u, 255.0f);
+  const float extra = (2.0f * F_CUAD[0] * 255.0f + F_CUAD[1]) * fmaxf(u - 255.0f, 0.0f);
+  return fmaxf(F_CUAD[0] * ua * ua + F_CUAD[1] * ua + F_CUAD[2] + extra, 0.0f);
 }
 
 // F^-1: raiz menor de la parabola; por debajo de la zona muerta sigue la pendiente para que el lazo vea u < 0
@@ -213,9 +218,9 @@ float duty(float F) {
   const float a = F_CUAD[0], b = F_CUAD[1], c = F_CUAD[2];
   const float uZona = (-b + sqrtf(b * b - 4.0f * a * c)) / (2.0f * a);
   if (F <= 0.0f) return uZona + F / (2.0f * a * uZona + b);
-  const float disc = b * b - 4.0f * a * (c - F);
-  if (disc < 0.0f) return 1000.0f;
-  return (-b + sqrtf(disc)) / (2.0f * a);
+  const float F255 = a * 255.0f * 255.0f + b * 255.0f + c;
+  if (F > F255) return 255.0f + (F - F255) / (2.0f * a * 255.0f + b);
+  return (-b + sqrtf(b * b - 4.0f * a * (c - F))) / (2.0f * a);
 }
 
 void motor(float u) {
@@ -268,7 +273,8 @@ float pasoHinf(float y, float w, float &uLibre, float x[4]) {
   return uLibre;
 }
 
-// MRAC indirecto (control/ctrl_mrac_ind.m): estima rho y aplica la ley por equivalencia cierta
+// MRAC indirecto sobre el LQR (control/ctrl_mrac_ind.m): modelo de referencia = lazo cerrado del LQR,
+// estimacion de rho y ganancias recalculadas para que A^ - B^ K = Am
 float pasoMrac(float y, float w, float &uLibre, float x[4]) {
   const float e1 = w - what;
   if (fabsf(e1) > MI_ZONA) {
@@ -278,32 +284,43 @@ float pasoMrac(float y, float w, float &uLibre, float x[4]) {
       rho[i] += TS * MI_GAMMA[i] * NOM[i] * phi[i] * ez;
     }
   }
-  float th[4];
   for (int i = 0; i < 4; i++) {
     rho[i] -= TS * MI_SIGMA * (rho[i] - RHO0[i]);
     rho[i] = constrain(rho[i], MI_RHO_MIN[i], MI_RHO_MAX[i]);
-    th[i] = NOM[i] * rho[i];
   }
-  const float am = MI_WN * MI_WN * (ref - thm) - 2.0f * MI_ZETA * MI_WN * wm;
-  wm += TS * am;
-  thm += TS * wm;
-  const float s = sinf(y * DEG_TO_RAD);
-  const float v = am - MI_KP * (y - thm) - MI_KD * (w - wm);
-  const float Fdes = (v + th[1] * s + th[2] * w - th[3]) / th[0];
-  uLibre = duty(Fdes);
+  const float a = F_CUAD[0], b = F_CUAD[1];
+  const float cr = cosf(ref * DEG_TO_RAD), sr = sinf(ref * DEG_TO_RAD);
+  const float kthN = interpolar(lqr::K_TH0, lqr::K_TH, lqr::N_K, ref);
+  const float kwN = interpolar(lqr::K_TH0, lqr::K_W, lqr::N_K, ref);
+  const float kn = (2.0f * a * u0Ref(ref) + b) * MI_TH1;
+  const float am21 = -MI_W2 * cr - kn * kthN;
+  const float am22 = -MI_A - kn * kwN;
+
+  const float u0 = duty(MI_TH2 * (rho[1] * sr - rho[3]) / (MI_TH1 * rho[0]));
+  const float b2 = rho[0] * (2.0f * a * fminf(u0, 255.0f) + b) * MI_TH1;
+  const float kth = (-rho[1] * MI_W2 * cr - am21) / b2;
+  const float kw = (-rho[2] * MI_A - am22) / b2;
+  uLibre = u0 - kth * (y - ref) - kw * w;
   const float u = constrain(uLibre, 0.0f, U_MAX);
   uSat = uLibre >= U_MAX || uLibre <= 0.0f;
+
+  const float em = thm - ref;
+  const float dw = am21 * em + am22 * wm;
+  thm += TS * wm;
+  wm += TS * dw;
+
+  const float s = sinf(y * DEG_TO_RAD);
   phi[0] = empuje(u); phi[1] = -s; phi[2] = -w; phi[3] = 1.0f;
   float pred = 0.0f;
-  for (int i = 0; i < 4; i++) pred += th[i] * phi[i];
+  for (int i = 0; i < 4; i++) pred += NOM[i] * rho[i] * phi[i];
   what += TS * (MI_LAM * (w - what) + pred);
   x[0] = thm; x[1] = rho[0]; x[2] = rho[1]; x[3] = rho[3];
   return uLibre;
 }
 
 void imprimirEstado() {
-  Serial.printf("#K ctrl=%s U_MAX=%.0f Ts=%.3f | PID Kp=%.2f Ki=%.2f Kd=%.2f | Hinf escala=%.2f | MRAC wn=%.2f sigma=%.3f rho=[%.3f %.3f %.3f %.3f]\n",
-                NOMBRE[ctrl], U_MAX, TS, KP, KI, KD, escalaK, MI_WN, MI_SIGMA, rho[0], rho[1], rho[2], rho[3]);
+  Serial.printf("#K ctrl=%s U_MAX=%.0f Ts=%.3f | PID Kp=%.2f Ki=%.2f Kd=%.2f | Hinf escala=%.2f | MRAC sobre LQR sigma=%.3f rho=[%.3f %.3f %.3f %.3f]\n",
+                NOMBRE[ctrl], U_MAX, TS, KP, KI, KD, escalaK, MI_SIGMA, rho[0], rho[1], rho[2], rho[3]);
 }
 
 void arrancar(Modo m, float r0) {

@@ -10,7 +10,7 @@ constexpr float GRADOS_POR_CUENTA = 360.0f / 4095.0f;
 constexpr int SENTIDO = 1;             // +1 si subir el brazo a mano hace crecer theta
 constexpr float THETA_COLGADO = 0.0f;     // theta medido desde la posicion colgada: 90 horizontal, 180 arriba
 constexpr float THETA_CORTE = 190.0f;
-constexpr float U_MAX = 76.0f;
+constexpr float U_MAX = 255.0f;
 
 constexpr uint8_t SCL_PIN = 22;
 constexpr uint8_t SDA_PIN = 21;

@@ -3,7 +3,8 @@ function S = sim_aeropendulo(p, ctrl, caso, r_fun, T, semilla)
 %   ctrl: struct con ctrl.iniciar(p, theta0, r0) -> estado y ctrl.paso(st, theta, omega, r, p) -> [u, uLibre, st, extra]
 %   caso: struct opcional con m_add [kg], r_add [m] (masa agregada en el brazo desde t_m [s]), Ka (factor de empuje),
 %         fc (friccion seca [grados/s^2]),
-%         d_u (perturbacion de entrada [duty]) entre t_d y t_d_fin [s]
+%         d_u (perturbacion de entrada [duty]) entre t_d y t_d_fin [s],
+%         sost = [t_ini t_fin theta] (brazo sostenido a mano en theta: queda quieto en ese intervalo)
 %   r_fun: @(t) referencia [grados];  T: duracion [s]
 if nargin < 6, semilla = 1; end
 rng(semilla);
@@ -34,9 +35,13 @@ for k = 1:N
         if isempty(S.extra), S.extra = zeros(N, numel(ex)); end
         S.extra(k, :) = ex(:).';
     end
-    F = caso.Ka * max(polyval(p.Fcuad, min(max(ud, 0), 255)), 0);
+    F = caso.Ka * empuje(max(ud, 0), p);
     h = Ts / 10;
     f = @(z) [z(2); cu*F - cg*sind(z(1)) - a*z(2) - caso.fc*tanh(z(2)/2)];
+    if ~isempty(caso.sost) && t >= caso.sost(1) && t < caso.sost(2)
+        x = [caso.sost(3); 0];
+        continue
+    end
     for j = 1:10
         k1 = f(x); k2 = f(x + h/2*k1); k3 = f(x + h/2*k2); k4 = f(x + h*k3);
         x = x + h/6 * (k1 + 2*k2 + 2*k3 + k4);
@@ -46,7 +51,7 @@ S.e = S.r - S.y;
 end
 
 function c = completar(c)
-    d = struct('m_add', 0, 'r_add', 0.065, 't_m', 0, 'Ka', 1, 'fc', 0, 'd_u', 0, 't_d', Inf, 't_d_fin', Inf);
+    d = struct('m_add', 0, 'r_add', 0.065, 't_m', 0, 'Ka', 1, 'fc', 0, 'd_u', 0, 't_d', Inf, 't_d_fin', Inf, 'sost', []);
     if isempty(c), c = d; return; end
     for f = fieldnames(d).'
         if ~isfield(c, f{1}), c.(f{1}) = d.(f{1}); end

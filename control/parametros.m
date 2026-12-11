@@ -30,7 +30,7 @@ p.Ki   = 1.0;                % duty/(grado*s)
 p.Kd   = 0.2;                % duty*s/grado
 p.Tf   = 0.02;               % [s]
 p.beta = 0.0;
-p.u_max = 102;               % 40 % de 255, igual que U_MAX del firmware
+p.u_max = 255;
 
 % misma secuencia que firmware/control-pid/src/main.cpp
 p.sec_ref = [45 90 105 120 135 150 135 120 105 90 45];

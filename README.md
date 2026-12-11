@@ -6,7 +6,7 @@ a distancia `R` del pivote genera el par de control y el peso actúa en el centr
     I·θ¨ = F(u)·R − m·g·d·sin θ − b·θ˙        θ = 0 colgado, 90° horizontal, 180° arriba
 
 ESP32 con motor en GPIO25 (PWM 20 kHz, 8 bits), encoder AS5600 por I2C (θ) y MPU6050 por
-I2C a ±2000 °/s (ω). Lazo de control cada 10 ms. Saturación del actuador: `U_MAX = 102` (40 %).
+I2C a ±2000 °/s (ω). Lazo de control cada 10 ms. Saturación del actuador: `U_MAX = 255`.
 
 ## Controladores
 
@@ -38,7 +38,9 @@ Cada controlador parte del anterior:
     diseno_hinf.m                H∞ por estado           -> hinf_ganancias.mat
     diseno_mrac.m                MRAC directo            -> mrac_ganancias.mat
     diseno_mrac_indirecto.m      MRAC indirecto sobre el LQR, efecto de σ y mrac_ind.h del firmware
-    comparar_controladores.m     PID, LQR, H∞ y MRAC: error y control con saturación, windup, cambio de masa
+    comparar_controladores.m     PID, LQR, H∞ y MRAC: error y control, cambio de masa
+    analisis_saturacion.m        sin saturación, saturación 255 y 102: escalón grande y windup con y sin anti-windup
+    empuje.m, inv_empuje.m       empuje identificado F(u) y su inversa
     sim_aeropendulo.m            simulación no lineal del lazo (saturación, ruido y cuantización, masa en marcha)
     ctrl_pid.m, ctrl_lqr.m, ctrl_hinf.m, ctrl_mrac_ind.m    leyes de control iguales a las del firmware
     graficar_banco.m             gráficas de un ensayo de banco (θ y referencia, error, u con saturación)
@@ -69,6 +71,6 @@ Monitor con gráficas en vivo y comandos por terminal:
 Cada corrida se guarda en `procesamiento/datos/unificado_AAAAMMDD_HHMMSS.csv` y se grafica
 con `graficar_banco('procesamiento/datos/unificado_....csv')` en MATLAB.
 
-Sin el MPU6050 solo funciona el PID. El firmware corta el motor si θ pasa de 190°. Con la
-saturación al 40 %, a 65 mm del pivote se pueden agregar como máximo unos 4 g antes de que
-el motor no sostenga el brazo en 90°.
+Sin el MPU6050 solo funciona el PID. El firmware corta el motor si θ pasa de 190°. A 65 mm
+del pivote se pueden agregar como máximo unos 28 g antes de que el motor no sostenga el brazo
+en 90°.

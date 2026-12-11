@@ -1,0 +1,29 @@
+Escalon 30 -> 135 (t = 1 s) -> 45 (t = 11 s)
+  controlador     actuador                Mp [%]  ts [s]  u pedida max  u aplicada max  t saturada [s]  |e| final
+  PID             sin saturacion            12.1    7.51            82              82            0.00      0.29
+  PID             saturacion 255            12.1    7.51            82              82            0.00      0.29
+  PID             saturacion 102 (40 %)     12.1    7.51            82              82            0.00      0.29
+  LQR             sin saturacion             0.1    0.38           264             264            0.00      0.03
+  LQR             saturacion 255             0.1    0.38           264             255            0.01      0.03
+  LQR             saturacion 102 (40 %)      0.1    0.46           264             102            0.13      0.03
+  H-inf           sin saturacion             4.1    2.53           532             532            0.00      0.04
+  H-inf           saturacion 255             3.1    2.03           532             255            0.04      0.04
+  H-inf           saturacion 102 (40 %)      2.1    1.13           532             102            0.15      0.04
+  MRAC indirecto  sin saturacion             0.3    0.37           264             264            0.00      0.03
+  MRAC indirecto  saturacion 255             0.2    0.37           264             255            0.01      0.03
+  MRAC indirecto  saturacion 102 (40 %)      0.2    0.46           264             102            0.13      0.03
+
+Windup: brazo sostenido a mano en 45 grados entre 3 y 9 s con r = 90, luego se suelta
+  ctrl   actuador                anti-windup   sobrepaso tras soltar [grados]   vuelve a |e|<2 en [s]   integral maxima
+  PID    sin saturacion          true                                 1108.9                   15.99            440.0
+  PID    sin saturacion          false                                1108.9                   15.99          14891.4
+  PID    saturacion 255          true                                  402.6                   15.99            305.4
+  PID    saturacion 255          false                                1108.0                   15.99          14867.8
+  PID    saturacion 102 (40 %)   true                                    4.2                    1.58            173.4
+  PID    saturacion 102 (40 %)   false                                 775.5                   15.99           9331.8
+  H-inf  sin saturacion          true                                  755.8                   15.99            432.5
+  H-inf  sin saturacion          false                                 755.8                   15.99          15254.5
+  H-inf  saturacion 255          true                                   47.1                    3.23             95.3
+  H-inf  saturacion 255          false                                 755.5                   15.99          15230.8
+  H-inf  saturacion 102 (40 %)   true                                    3.8                    1.70              8.8
+  H-inf  saturacion 102 (40 %)   false                                 748.1                   15.99          15031.5

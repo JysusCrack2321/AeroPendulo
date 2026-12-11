@@ -1,5 +1,6 @@
 % PID, LQR, H-infinito y MRAC indirecto sobre la misma planta no lineal (saturacion p.u_max, ruido y
-% cuantizacion de los sensores): senal de error y de control, windup y cambio de masa.
+% cuantizacion de los sensores): senal de error y de control y cambio de masa (la saturacion y el windup
+% estan en analisis_saturacion.m).
 close all; clear;
 aqui = fileparts(mfilename('fullpath'));
 figs = fullfile(aqui, 'figuras'); if ~exist(figs, 'dir'), mkdir(figs); end
@@ -36,30 +37,7 @@ subplot(3,1,2); grid on; ylabel('e = r - \theta [grados]'); ylim([-20 20]);
 subplot(3,1,3); yline(p.u_max, 'r--', 'saturacion'); grid on; ylabel('u [duty]'); xlabel('t [s]');
 guardar(f, 'comp_01_escalones_error_control.png');
 
-%% 2) Windup: se sostiene el brazo 5 s (perturbacion de -35 duty) con r = 90 y luego se suelta
-rfw = @(t) 90 + 0*t;
-cw = struct('d_u', -35, 't_d', 3, 't_d_fin', 8);
-f = figure('Position', [60 60 1100 700]);
-pares = {ctrl_pid(true), ctrl_pid(false), 'PID'; ctrl_hinf(true), ctrl_hinf(false), 'H_\infty'};
-out('\nWindup: brazo sostenido entre 3 y 8 s (-35 duty) con r = 90, luego se suelta:\n');
-for i = 1:2
-    Sa = sim_aeropendulo(p, pares{i,1}, cw, rfw, 25);
-    Sn = sim_aeropendulo(p, pares{i,2}, cw, rfw, 25);
-    v = Sa.t >= 8;
-    out('  %-5s con anti-windup: sobrepaso tras soltar %5.1f grados, |e|<2 desde %5.2f s | sin anti-windup: sobrepaso %5.1f grados, |e|<2 desde %5.2f s\n', ...
-        strrep(pares{i,3}, '_\infty', '-inf'), max(-Sa.e(v)), recupera(Sa), max(-Sn.e(v)), recupera(Sn));
-    subplot(2,2,i);
-    plot(Sa.t, Sa.y, Sn.t, Sn.y, '--', Sa.t, Sa.r, 'k:', 'LineWidth', 1.2); grid on; ylabel('\theta [grados]');
-    yline(190, 'r-', 'corte del firmware (190)'); ylim([0 250]);
-    xline([3 8], 'r:'); title(sprintf('%s: brazo sostenido entre 3 y 8 s', pares{i,3}));
-    legend('con anti-windup', 'sin anti-windup', 'r', 'Location', 'southeast');
-    subplot(2,2,2+i);
-    plot(Sa.t, Sa.ul, Sn.t, Sn.ul, '--', 'LineWidth', 1.1); hold on; yline([0 p.u_max], 'r--');
-    xline([3 8], 'r:'); grid on; ylabel('u sin saturar [duty]'); xlabel('t [s]'); ylim([-150 400]);
-end
-guardar(f, 'comp_02_windup.png');
-
-%% 3) Cambio de masa en marcha (+3 g a 65 mm a los 15 s) con la referencia en 120
+%% 2) Cambio de masa en marcha (+3 g a 65 mm a los 15 s) con la referencia en 120
 rfm = @(t) 90 + 30*(t >= 5);
 cm = struct('m_add', 0.003, 'r_add', 0.065, 't_m', 15);
 f = figure('Position', [60 60 1100 700]);
@@ -77,18 +55,13 @@ legend([nombres, {'r'}], 'Location', 'northwest'); title('Robustez: masa agregad
 subplot(2,1,2); xline(15, 'r-'); yline(p.u_max, 'r--', 'saturacion'); grid on; ylabel('u [duty]'); xlabel('t [s]');
 guardar(f, 'comp_03_cambio_masa.png');
 
-%% 4) Friccion seca (stiction) en el pivote
+%% 3) Friccion seca (stiction) en el pivote
 out('\nFriccion seca de 30 grados/s^2 en el pivote:\n');
 for j = 1:numel(ctrls)
     S = sim_aeropendulo(p, ctrls{j}, struct('fc', 30), rf, T);
     out('  %-16s  |e| final medio %.2f grados\n', strrep(nombres{j}, '_\infty', '-inf'), mean(abs(S.e(mod(S.t, dur) > 7))));
 end
 fclose(fid);
-
-function tr = recupera(S)
-    fuera = find(S.t >= 8 & abs(S.e) >= 2, 1, 'last');
-    if isempty(fuera), tr = 0; else, tr = S.t(fuera) - 8; end
-end
 
 function [mp, ts] = metricas(S, secr, dur)
     mp = nan(1, numel(secr) - 1); ts = mp;

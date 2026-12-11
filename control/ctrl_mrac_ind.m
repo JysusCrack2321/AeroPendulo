@@ -40,7 +40,7 @@ function [u, uL, s, ex] = paso(s, y, w, r, p)
     Am = [0 1; -p.w2*cosd(r) - kn*K(1), -p.a - kn*K(2)];
 
     u0 = inv_empuje(s.nom(2)*(rho(2)*sind(r) - rho(4)) / (s.nom(1)*rho(1)), p);
-    b2 = rho(1) * (2*c(1)*u0 + c(2)) * s.nom(1);
+    b2 = rho(1) * (2*c(1)*min(u0, 255) + c(2)) * s.nom(1);
     Kth = (-rho(2)*p.w2*cosd(r) - Am(2,1)) / b2;
     Kw = (-rho(3)*p.a - Am(2,2)) / b2;
     uL = u0 - Kth*(y - r) - Kw*w;
@@ -51,22 +51,7 @@ function [u, uL, s, ex] = paso(s, y, w, r, p)
     xm = xm + Ts * Am * xm;
     s.thm = xm(1) + r; s.wm = xm(2);
 
-    s.phi = [max(polyval(c, u), 0); -sind(y); -w; 1];
+    s.phi = [empuje(u, p); -sind(y); -w; 1];
     s.what = s.what + Ts*(M.lam*(w - s.what) + (s.nom .* rho).' * s.phi);
     ex = [s.thm, rho.', Kth, Kw];
-end
-
-function u = inv_empuje(F, p)
-    c = p.Fcuad;
-    udz = (-c(2) + sqrt(c(2)^2 - 4*c(1)*c(3))) / (2*c(1));
-    if F <= 0
-        u = udz + F / (2*c(1)*udz + c(2));
-        return
-    end
-    disc = c(2)^2 - 4*c(1)*(c(3) - F);
-    if disc < 0
-        u = 1e3;
-    else
-        u = (-c(2) + sqrt(disc)) / (2*c(1));
-    end
 end

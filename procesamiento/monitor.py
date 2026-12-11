@@ -18,7 +18,7 @@ from pathlib import Path
 
 import serial
 
-U_MAX = 102.0
+U_MAX = 255.0
 NOMBRES = ['PID', 'H∞', 'MRAC ind.']
 COLORES = ['#1f77b4', '#d95319', '#77ac30']
 DATOS = Path(__file__).resolve().parent / 'datos'
@@ -87,7 +87,7 @@ def graficas(cola, ventana):
                 lx[i].set_data(t, x[i])
             for a in ax:
                 a.relim(); a.autoscale_view()
-            ax[2].set_ylim(-10, 140)
+            ax[2].set_ylim(-10, 270)
             ax[1].set_ylim(max(-30, min(e) - 1), min(30, max(e) + 1))
         plt.pause(0.05)
 
