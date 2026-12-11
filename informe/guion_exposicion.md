@@ -3,7 +3,8 @@
 15 minutos, con demostración en físico. El profe no lee código: todo se cuenta con gráficas y con el brazo.
 Informe: [`main.pdf`](main.pdf).
 
-> [!TIP] La idea que hay que repetir
+> [!TIP]
+> **La idea que hay que repetir**
 > **Todo es una cadena.** PID (solo ángulo) → LQR (ángulo + velocidad de la IMU) → H∞ (el LQR con integrador, diseñado contra la peor perturbación) y MRAC indirecto (el LQR que se reajusta solo estimando la planta).
 
 ## Reparto del tiempo
@@ -93,7 +94,8 @@ Orden: PID → cambio de referencia → H∞ en marcha → cambio de masa → MR
 8. Volver a `C hinf` → `T 45` → `P`. Quitar la masa.
 - Cada corrida se guarda sola en `procesamiento/datos/unificado_*.csv` → luego `graficar_banco` en MATLAB para meter la figura de banco al informe.
 
-> [!WARNING] Seguridad
+> [!WARNING]
+> **Seguridad**
 > - Si algo se descontrola: `P` (o Ctrl+C en el monitor manda `P`). El firmware corta solo si θ pasa de 190°.
 > - No pasar de ~28 g a 65 mm: el motor no lo sostiene en 90°.
 
