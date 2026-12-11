@@ -12,6 +12,7 @@
   input[type=number] { width: 60px; background: #262636; color: #e6e6eb; border: 1px solid #3a3a50; border-radius: 6px; padding: 5px; }
   .grupo { display: flex; gap: 6px; align-items: center; padding: 0 8px; border-left: 1px solid #3a3a50; }
   #estado { color: #9a9aa8; }
+  #ctrl { color: #8be9a0; font-weight: bold; }
   #ref { color: #ffb86b; font-weight: bold; min-width: 48px; display: inline-block; }
   main { flex: 1; overflow: auto; padding: 4px 8px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
   .graf { resize: both; overflow: hidden; width: 760px; min-width: 240px; min-height: 100px; max-width: 100%; border: 1px solid #262636; border-radius: 6px; }
@@ -27,6 +28,12 @@
   <span id="estado">desconectado</span>
   <div class="grupo">
     Setpoint <input id="slider" type="range" min="0" max="160" step="1" value="90"> <span id="ref">90°</span>
+  </div>
+  <div class="grupo">
+    <button data-cmd="C pid">PID</button>
+    <button data-cmd="C hinf">H∞</button>
+    <button data-cmd="C mrac">MRAC</button>
+    <span id="ctrl"></span>
   </div>
   <div class="grupo">
     <button data-cmd="S">S secuencia</button>
@@ -94,12 +101,17 @@ function procesar(l) {
   l = l.trim();
   if (!l) return;
   if (l.startsWith("t_ms")) { cabecera = l; filasCsv = []; return log(l); }
-  // en marcha: t_ms,ref,theta,u,u0,k_th,k_w,theta_imu,omega_imu[,k_i del H-inf]
+  // en marcha: las columnas se buscan por nombre en la cabecera (control-hinf, control-mrac y control-unificado)
   const v = l.split(",").map(Number);
   if (v.length >= 9 && v.every(x => !isNaN(x))) {
     filasCsv.push(l);
-    const iThm = cabecera.split(",").indexOf("theta_m");   // solo el MRAC manda el modelo de referencia
-    datos.push({ t: v[0] / 1000, ref: v[1], theta: v[2], u: v[3], imu: v[7], omega: v[8], thm: iThm >= 0 ? v[iThm] : NaN });
+    const cols = cabecera.split(",");
+    const col = (...nombres) => { for (const n of nombres) { const i = cols.indexOf(n); if (i >= 0) return v[i]; } return NaN; };
+    const c = col("ctrl");
+    const thm = !isNaN(c) ? (c === 2 ? col("x1") : NaN) : col("theta_m");
+    if (!isNaN(c)) $("ctrl").textContent = "activo: " + (["PID", "H∞", "MRAC"][c] || c);
+    datos.push({ t: v[0] / 1000, ref: col("ref"), theta: col("theta"), u: col("u"), imu: col("theta_imu"),
+                 omega: col("omega_imu", "omega"), thm });
     t0Reposo = null;
     return;
   }
@@ -112,6 +124,7 @@ function procesar(l) {
     return;
   }
   if (l.startsWith("#INICIO")) datos = [];
+  if (l.startsWith("#ctrl ")) $("ctrl").textContent = "activo: " + l.slice(6);
   log(l);
 }
 
