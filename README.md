@@ -165,7 +165,7 @@ Monitor con gráficas en vivo y comandos por terminal:
 Cada corrida se guarda en `procesamiento/datos/unificado_AAAAMMDD_HHMMSS.csv` y se grafica con
 `graficar_banco('procesamiento/datos/unificado_....csv')` en MATLAB.
 
-Sin el MPU6050 solo funciona el PID. El firmware corta el motor si θ pasa de 190°.
+El firmware corta el motor si θ pasa de 190°.
 
 ## Requisitos
 
