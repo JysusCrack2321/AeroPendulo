@@ -1,6 +1,6 @@
 % Construye aeropendulo_pid.slx: PID discreto (bloque PID Controller (2DOF)) + planta no lineal
 %   I th'' = F(u) R - m g d sin(th) - b th'
-% con F(u) cuadratica medida, saturacion 0-255, ruido y cuantizacion del encoder.
+% con F(u) cuadratica medida, saturacion 0-p.u_max, ruido y cuantizacion del encoder.
 % Los parametros salen de parametros.m (PreLoadFcn del modelo).
 close all; clear;
 aqui = fileparts(mfilename('fullpath'));

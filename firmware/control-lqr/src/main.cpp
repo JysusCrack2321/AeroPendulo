@@ -10,14 +10,14 @@ constexpr float GRADOS_POR_CUENTA = 360.0f / 4096.0f;
 constexpr int SENTIDO = 1;             // +1 si subir el brazo a mano hace crecer theta
 constexpr float THETA_COLGADO = 0.0f;     // theta medido desde la posicion colgada: 90 horizontal, 180 arriba
 constexpr float THETA_CORTE = 190.0f;
-constexpr float U_MAX = 255.0f;
+constexpr float U_MAX = 102.0f;      // 40 % de 255, p.u_max de control/parametros.m
 
 constexpr uint8_t SCL_PIN = 22;
 constexpr uint8_t SDA_PIN = 21;
 constexpr uint8_t MPU = 0x68;
 constexpr uint8_t AS5600 = 0x36;      // encoder por I2C (RAW ANGLE, 12 bits)
 constexpr float LSB_G = 16384.0f;        // +-2 g
-constexpr float LSB_GRADOS_S = 131.0f;   // +-250 grados/s
+constexpr float LSB_GRADOS_S = 16.4f;    // +-2000 grados/s
 // ejes del MPU en el plano de giro del brazo: colgando, la gravedad cae sobre EJE_ABAJO
 constexpr int EJE_ABAJO = 1;
 constexpr int EJE_AVANCE = 0;
@@ -169,7 +169,7 @@ void calibrarImu() {
 void iniciarImu() {
   imuOk = escribirRegistro(0x6B, 0x00)   // despierta
        && escribirRegistro(0x1A, 0x03)   // DLPF 44 Hz
-       && escribirRegistro(0x1B, 0x00)
+       && escribirRegistro(0x1B, 0x18)   // +-2000 grados/s
        && escribirRegistro(0x1C, 0x00);
   delay(100);
   calibrarImu();

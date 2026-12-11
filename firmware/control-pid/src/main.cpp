@@ -16,12 +16,12 @@ constexpr uint8_t SCL_PIN = 22;
 constexpr uint8_t SDA_PIN = 21;
 constexpr uint8_t MPU = 0x68;
 constexpr float LSB_G = 16384.0f;        // +-2 g
-constexpr float LSB_GRADOS_S = 131.0f;   // +-250 grados/s
+constexpr float LSB_GRADOS_S = 16.4f;    // +-2000 grados/s: al caer desde arriba el brazo pasa de 1000 grados/s
 // ejes del MPU en el plano de giro del brazo: colgando, la gravedad cae sobre EJE_ABAJO
 constexpr int EJE_ABAJO = 1;
 constexpr int EJE_AVANCE = 0;
 constexpr float SIGNO_ABAJO = -1.0f;
-constexpr float SIGNO_AVANCE = 1.0f;
+constexpr float SIGNO_AVANCE = -1.0f;    // con +1 theta_imu daba -92 con el brazo en +90 (ensayo del 11 nov)
 constexpr int EJE_GIRO = 2;
 constexpr float SIGNO_GIRO = 1.0f;       // +1 si subir el brazo a mano da omega positiva
 constexpr float ALFA_IMU = 0.98f;        // filtro complementario: peso del giroscopio
@@ -165,14 +165,15 @@ void iniciarImu() {
   Wire.begin(SDA_PIN, SCL_PIN, 400000);
   imuOk = escribirRegistro(0x6B, 0x00)   // despierta
        && escribirRegistro(0x1A, 0x03)   // DLPF 44 Hz
-       && escribirRegistro(0x1B, 0x00)
+       && escribirRegistro(0x1B, 0x18)
        && escribirRegistro(0x1C, 0x00);
   delay(100);
   calibrarImu();
 }
 
 // filtro complementario; el acelerometro se desenvuelve alrededor del estimado para seguir pasando 180
-void actualizarImu() {
+// y la vuelta completa la fija el encoder, que ya esta desenvuelto
+void actualizarImu(float thetaEnc) {
   if (!imuOk) return;
   float acc[3], giro[3];
   if (!leerImuCrudo(acc, giro)) return;
@@ -184,6 +185,7 @@ void actualizarImu() {
   const float prediccion = thetaImu + omegaImu * dt;
   thetaAcc += 360.0f * lroundf((prediccion - thetaAcc) / 360.0f);
   thetaImu = ALFA_IMU * prediccion + (1.0f - ALFA_IMU) * thetaAcc;
+  thetaImu += 360.0f * lroundf((thetaEnc - thetaImu) / 360.0f);
 }
 
 void motor(float u) {
@@ -191,7 +193,7 @@ void motor(float u) {
 }
 
 void imprimirGanancias() {
-  Serial.printf("#K Kp=%.4f Ki=%.4f Kd=%.4f Tf=%.4f beta=%.3f Ts=%.3f\n", Kp, Ki, Kd, Tf, beta, TS);
+  Serial.printf("#K Kp=%.4f Ki=%.4f Kd=%.4f Tf=%.4f beta=%.3f Ts=%.3f umax=%.0f\n", Kp, Ki, Kd, Tf, beta, TS, U_MAX);
 }
 
 void arrancar(Modo m, float r0) {
@@ -300,7 +302,7 @@ void loop() {
     if ((int32_t)(micros() - tSiguiente) >= 0) {
       tSiguiente += TS_US;
       if ((int32_t)(micros() - tSiguiente) > 0) tSiguiente = micros();
-      actualizarImu();
+      actualizarImu(leerTheta());
     }
     if (millis() - tReposo >= 200) {
       tReposo = millis();
@@ -324,7 +326,7 @@ void loop() {
   }
 
   const float y = leerTheta();
-  actualizarImu();
+  actualizarImu(y);
   if (y > THETA_CORTE || y < -THETA_CORTE) {
     detener("corte");
     return;

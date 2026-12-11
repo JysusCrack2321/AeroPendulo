@@ -21,6 +21,9 @@ p.kb  = p.Ka * p.R / p.I * 180/pi;          % [grados/s^2 por duty]
 
 p.sigma_theta = 0.39;        % ruido del AS5600 con motor encendido [grados]
 p.q_theta = 360/4095;        % cuantizacion del ADC [grados]
+p.sig_enc = 0.1;             % ruido del AS5600 por I2C con motor encendido [grados] (supuesto)
+p.tau_m = 0.08;              % retardo del empuje [s]: el PID 2.2/3/0.22 oscilo en banco (tau > 0.06) y el 1/1/0.2 no (tau < 0.10)
+p.sig_giro = 1.5;            % ruido del giroscopio a +-2000 grados/s [grados/s] (supuesto)
 
 p.Ts   = 0.01;
 p.Kp   = 1.0;                % duty/grado
@@ -28,7 +31,7 @@ p.Ki   = 1.0;                % duty/(grado*s)
 p.Kd   = 0.2;                % duty*s/grado
 p.Tf   = 0.02;               % [s]
 p.beta = 0.0;
-p.u_max = 255;
+p.u_max = 102;               % 40 % de 255, igual que U_MAX del firmware
 
 % misma secuencia que firmware/control-pid/src/main.cpp
 p.sec_ref = [45 90 105 120 135 150 135 120 105 90 45];

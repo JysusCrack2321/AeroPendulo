@@ -1,0 +1,31 @@
+Planta de validacion: u_max = 102 duty, tau = 0.08 s
+
+Secuencia [45 90 120 135 120 90 45] (8 s por escalon):
+  controlador       RMS(e) [°]  |e| final [°]  Mp max [%]  ts medio [s]  u saturada [%]
+  PID                    0.93          0.09        46.3         3.12            0.0
+  LQR                    0.07          0.05        24.1         0.78            0.3
+  H-inf                  0.13          0.06        17.5         1.38            0.9
+  MRAC indirecto         1.19          0.23        28.3         3.79            1.3
+
+Windup: brazo sostenido entre 3 y 8 s (-35 duty) con r = 90, luego se suelta:
+  PID   con anti-windup: sobrepaso tras soltar  11.3 grados, |e|<2 desde  1.94 s | sin anti-windup: sobrepaso 1110.3 grados, |e|<2 desde 16.99 s
+  H-inf con anti-windup: sobrepaso tras soltar   5.3 grados, |e|<2 desde  1.93 s | sin anti-windup: sobrepaso 759.2 grados, |e|<2 desde 16.99 s
+
+Cambio de masa en marcha (+3 g a 65 mm en t = 15 s, r = 120):
+  PID               desvio pico  33.42 grados, |e| medio en 30-40 s  0.04 grados, u saturada  1.5 %
+  LQR               desvio pico  21.18 grados, |e| medio en 30-40 s 13.68 grados, u saturada  1.0 %
+  H-inf             desvio pico   7.53 grados, |e| medio en 30-40 s  0.06 grados, u saturada  0.6 %
+  MRAC indirecto    desvio pico  12.55 grados, |e| medio en 30-40 s  4.47 grados, u saturada 22.0 %
+
+Tolerancia al retardo (RMS del error en grados; 30 = inestable):
+  tau     0.00  0.02  0.04  0.06  0.08  0.10  0.12  0.14  0.16  0.18  0.20
+  PID      1.1   1.0   1.0   0.9   0.9   0.9   0.9   1.0   6.4  30.0  30.0
+  LQR      0.1   0.1   0.1   0.1   0.1   0.1   0.7  30.0  30.0  30.0  30.0
+  H-inf    0.1   0.1   0.1   0.1   0.1   0.1   1.0  30.0  30.0  30.0  30.0
+  MRAC     0.1   0.1   0.1   0.1   1.2   8.6  16.5  20.8  30.0  30.0  30.0
+
+Friccion seca de 30 grados/s^2 en el pivote:
+  PID               |e| final medio 0.17 grados
+  LQR               |e| final medio 0.04 grados
+  H-inf             |e| final medio 0.04 grados
+  MRAC indirecto    |e| final medio 0.04 grados

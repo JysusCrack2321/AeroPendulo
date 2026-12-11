@@ -89,4 +89,10 @@ if ~isempty(tok)
     v = str2double(tok);
     p.Kp = v(1); p.Ki = v(2); p.Kd = v(3); p.Tf = v(4); p.beta = v(5);
 end
+tok = regexp(txt, '#K [^\n]*umax=([\d.]+)', 'tokens', 'once');
+if ~isempty(tok)
+    p.u_max = str2double(tok{1});
+else
+    p.u_max = 255;   % ensayos de antes del 11 nov
+end
 end

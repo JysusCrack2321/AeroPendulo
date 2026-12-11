@@ -1,4 +1,4 @@
-% Simulacion no lineal de los ensayos que se hacen en el banco, con el controlador discreto
+c% Simulacion no lineal de los ensayos que se hacen en el banco, con el controlador discreto
 % tal como esta en el firmware (Ts = 10 ms, anti-windup, PWM entero 0-255), F(u) medida,
 % ruido y cuantizacion del AS5600.
 close all; clear;
