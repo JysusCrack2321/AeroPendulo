@@ -83,6 +83,7 @@ El análisis completo está en `informe/main.pdf`.
     control/               identificación, diseño, simulación y figuras (MATLAB y Python)
     procesamiento/         monitores, captura y datos/ (CSV de los ensayos del banco)
     informe/               informe de la entrega 2 (LaTeX IEEEtran: main.tex, main.pdf y figuras/)
+                           y guion de la exposición con la demostración (guion_exposicion.md)
     modelado/              CAD del brazo (FreeCAD/STEP) y scripts de exportación y render
     Modelo_Espacio_Estados.md   EDO, linealización, función de transferencia y espacio de estados
     Jysu/                  pruebas del LQR en MATLAB
