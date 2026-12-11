@@ -1,6 +1,5 @@
-% PID, H-infinito y MRAC indirecto sobre la misma planta de validacion (no lineal, saturacion p.u_max,
-% retardo del empuje p.tau_m, ruido de sensores): senal de error y de control, windup, cambio de masa
-% y tolerancia al retardo de la helice.
+% PID, LQR, H-infinito y MRAC indirecto sobre la misma planta no lineal (saturacion p.u_max, ruido y
+% cuantizacion de los sensores): senal de error y de control, windup y cambio de masa.
 close all; clear;
 aqui = fileparts(mfilename('fullpath'));
 figs = fullfile(aqui, 'figuras'); if ~exist(figs, 'dir'), mkdir(figs); end
@@ -11,8 +10,8 @@ out = @(varargin) [fprintf(varargin{:}), fprintf(fid, varargin{:})];
 ctrls = {ctrl_pid(), ctrl_lqr(), ctrl_hinf(), ctrl_mrac_ind()};
 nombres = {'PID', 'LQR', 'H_\infty', 'MRAC indirecto'};
 col = [0.00 0.45 0.74; 0.49 0.18 0.56; 0.85 0.33 0.10; 0.47 0.67 0.19];
-val = struct('tau_m', p.tau_m);
-out('Planta de validacion: u_max = %g duty, tau = %.2f s\n', p.u_max, p.tau_m);
+val = struct();
+out('Planta no lineal con saturacion u_max = %g duty y ruido de sensores\n', p.u_max);
 
 %% 1) Secuencia de escalones 45 -> 135 -> 45: theta, error y control
 secr = [45 90 120 135 120 90 45]; dur = 8;
@@ -32,14 +31,14 @@ for j = 1:numel(ctrls)
     subplot(3,1,3); hold on; plot(S.t, S.u, 'Color', col(j,:), 'LineWidth', 0.9);
 end
 subplot(3,1,1); plot(S.t, S.r, 'k--'); grid on; ylabel('\theta [grados]'); legend([nombres, {'r'}], 'Location', 'south', 'Orientation', 'horizontal');
-title(sprintf('Escalones sobre la planta de validacion (\\tau = %.2f s, u_{max} = %g duty)', p.tau_m, p.u_max));
+title(sprintf('Escalones (u_{max} = %g duty)', p.u_max));
 subplot(3,1,2); grid on; ylabel('e = r - \theta [grados]'); ylim([-20 20]);
 subplot(3,1,3); yline(p.u_max, 'r--', 'saturacion'); grid on; ylabel('u [duty]'); xlabel('t [s]');
 guardar(f, 'comp_01_escalones_error_control.png');
 
 %% 2) Windup: se sostiene el brazo 5 s (perturbacion de -35 duty) con r = 90 y luego se suelta
 rfw = @(t) 90 + 0*t;
-cw = struct('tau_m', p.tau_m, 'd_u', -35, 't_d', 3, 't_d_fin', 8);
+cw = struct('d_u', -35, 't_d', 3, 't_d_fin', 8);
 f = figure('Position', [60 60 1100 700]);
 pares = {ctrl_pid(true), ctrl_pid(false), 'PID'; ctrl_hinf(true), ctrl_hinf(false), 'H_\infty'};
 out('\nWindup: brazo sostenido entre 3 y 8 s (-35 duty) con r = 90, luego se suelta:\n');
@@ -62,7 +61,7 @@ guardar(f, 'comp_02_windup.png');
 
 %% 3) Cambio de masa en marcha (+3 g a 65 mm a los 15 s) con la referencia en 120
 rfm = @(t) 90 + 30*(t >= 5);
-cm = struct('tau_m', p.tau_m, 'm_add', 0.003, 'r_add', 0.065, 't_m', 15);
+cm = struct('m_add', 0.003, 'r_add', 0.065, 't_m', 15);
 f = figure('Position', [60 60 1100 700]);
 out('\nCambio de masa en marcha (+3 g a 65 mm en t = 15 s, r = 120):\n');
 for j = 1:numel(ctrls)
@@ -78,30 +77,10 @@ legend([nombres, {'r'}], 'Location', 'northwest'); title('Robustez: masa agregad
 subplot(2,1,2); xline(15, 'r-'); yline(p.u_max, 'r--', 'saturacion'); grid on; ylabel('u [duty]'); xlabel('t [s]');
 guardar(f, 'comp_03_cambio_masa.png');
 
-%% 4) Tolerancia al retardo del empuje
-taus = 0:0.02:0.20;
-res = nan(numel(ctrls), numel(taus));
-for j = 1:numel(ctrls)
-    for i = 1:numel(taus)
-        S = sim_aeropendulo(p, ctrls{j}, struct('tau_m', taus(i)), rf, T);
-        res(j, i) = min(rms(S.e(mod(S.t, dur) > 3)), 30);
-    end
-end
-f = figure('Position', [60 60 900 420]);
-semilogy(taus, res', 'o-', 'LineWidth', 1.3); hold on;
-patch([0.06 0.10 0.10 0.06], [0.05 0.05 30 30], [0.5 0.5 0.5], 'FaceAlpha', 0.15, 'EdgeColor', 'none');
-grid on; xlabel('\tau del empuje [s]'); ylabel('RMS(e) [grados] (30 = inestable)'); ylim([0.05 30]);
-legend([nombres, {'\tau real (acotado en banco)'}], 'Location', 'northwest');
-title('Tolerancia al retardo de la helice');
-guardar(f, 'comp_04_tolerancia_retardo.png');
-out('\nTolerancia al retardo (RMS del error en grados; 30 = inestable):\n  tau   ');
-out('%6.2f', taus); out('\n');
-for j = 1:numel(ctrls), out('  %-6s', strrep(strtok(nombres{j}), '_\infty', '-inf')); out('%6.1f', res(j,:)); out('\n'); end
-
-%% 5) Friccion seca (stiction) en el pivote
+%% 4) Friccion seca (stiction) en el pivote
 out('\nFriccion seca de 30 grados/s^2 en el pivote:\n');
 for j = 1:numel(ctrls)
-    S = sim_aeropendulo(p, ctrls{j}, struct('tau_m', p.tau_m, 'fc', 30), rf, T);
+    S = sim_aeropendulo(p, ctrls{j}, struct('fc', 30), rf, T);
     out('  %-16s  |e| final medio %.2f grados\n', strrep(nombres{j}, '_\infty', '-inf'), mean(abs(S.e(mod(S.t, dur) > 7))));
 end
 fclose(fid);

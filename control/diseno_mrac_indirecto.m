@@ -1,6 +1,6 @@
 % MRAC indirecto del aeropendulo sobre el LQR: modelo de referencia = lazo cerrado LQR, estimador de parametros y
 % ganancias recalculadas por equivalencia cierta (ctrl_mrac_ind.m). Controla posicion y velocidad (omega de la IMU).
-% Simula el cambio de masa en marcha sobre la planta de validacion (retardo del empuje p.tau_m) y genera
+% Simula el cambio de masa en marcha (con ruido de sensores y saturacion) y genera
 % firmware/control-unificado/src/mrac_ind.h con la sintonia y los parametros nominales.
 close all; clear;
 aqui = fileparts(mfilename('fullpath'));
@@ -16,14 +16,13 @@ out('MRAC indirecto: w'' = th1 F(u) - th2 sin(theta) - th3 w + th4\n');
 out('  nominales: th1 = %.4g grados/s^2/N, th2 = %.4g grados/s^2, th3 = %.3g 1/s, th4 = 0\n', nom);
 out('  modelo de referencia: Am(r) = A(r) - B(r) K_lqr(r) (lqr_ganancias.mat); con rho = rho0 las ganancias son las del LQR\n');
 out('  estimador: lambda = %g 1/s, Gamma = %s, zona muerta = %g grados/s\n', M.lam, mat2str(M.Gamma), M.zona);
-out('  planta de validacion: retardo del empuje tau = %.2f s, ruido del encoder %.2f grados, giroscopio %.1f grados/s\n', ...
-    p.tau_m, p.sig_enc, p.sig_giro);
+out('  simulacion: ruido del encoder %.2f grados, giroscopio %.1f grados/s, saturacion %g duty\n', p.sig_enc, p.sig_giro, p.u_max);
 
 %% 1) Cambio de masa en marcha: +3 g a 65 mm a los 25 s, referencia 90 -> 120 -> 90
 m_add = 0.003; r_add = 0.065; t_m = 25;
 rf = @(t) 90 + 30*(t >= 10 & t < 18) + 30*(t >= 40 & t < 48);
 T = 60;
-S = sim_aeropendulo(p, ctrl_mrac_ind(M), struct('tau_m', p.tau_m, 'm_add', m_add, 'r_add', r_add, 't_m', t_m), rf, T);
+S = sim_aeropendulo(p, ctrl_mrac_ind(M), struct('m_add', m_add, 'r_add', r_add, 't_m', t_m), rf, T);
 I2 = p.I + m_add*r_add^2; mgd2 = p.mgd + m_add*p.g*r_add;
 rho_real = [p.I/I2, (mgd2/I2)/(p.mgd/p.I), p.I/I2, 0];
 f = figure('Position', [80 80 1100 800]);
@@ -44,12 +43,11 @@ out('\nCambio de masa (+%.0f g a %.0f mm en t = %.0f s):\n', m_add*1e3, r_add*1e
 out('  rho real despues:   %s\n', mat2str(rho_real(1:3), 3));
 out('  rho estimado (t=40): %s\n', mat2str(S.extra(find(S.t >= 40, 1), 2:5), 3));
 out('  |theta - r| medio entre 32 y 40 s: %.2f grados\n', mean(abs(S.e(fin))));
-out('  Con Gamma 5 veces mayor el lazo se vuelve inestable con el retardo de la helice (ver resultados_comparacion)\n');
 
 %% 2) Con y sin modificacion sigma: 90 s con ruido, escalones y la masa agregada a los 25 s
 Mp = M; Mp.sigma = 0; Mp.zona = 0; Mp.rho_min = [0.05 0.05 0.01 -3]; Mp.rho_max = [20 20 50 3];
 rf2 = @(t) 90 + 30*(mod(t, 20) >= 10);
-c2 = struct('tau_m', p.tau_m, 'm_add', m_add, 'r_add', r_add, 't_m', t_m);
+c2 = struct('m_add', m_add, 'r_add', r_add, 't_m', t_m);
 Ss = sim_aeropendulo(p, ctrl_mrac_ind(M), c2, rf2, 90);
 Sp = sim_aeropendulo(p, ctrl_mrac_ind(Mp), c2, rf2, 90);
 f = figure('Position', [80 80 1100 800]);

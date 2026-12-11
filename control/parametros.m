@@ -22,7 +22,6 @@ p.kb  = p.Ka * p.R / p.I * 180/pi;          % [grados/s^2 por duty]
 p.sigma_theta = 0.39;        % ruido del AS5600 con motor encendido [grados]
 p.q_theta = 360/4095;        % cuantizacion del ADC [grados]
 p.sig_enc = 0.1;             % ruido del AS5600 por I2C con motor encendido [grados] (supuesto)
-p.tau_m = 0.08;              % retardo del empuje [s]: el PID 2.2/3/0.22 oscilo en banco (tau > 0.06) y el 1/1/0.2 no (tau < 0.10)
 p.sig_giro = 1.5;            % ruido del giroscopio a +-2000 grados/s [grados/s] (supuesto)
 
 p.Ts   = 0.01;
