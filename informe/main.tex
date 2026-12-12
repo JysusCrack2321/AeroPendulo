@@ -177,6 +177,13 @@ MRAC & 264 & 0.37 / 0.3 & 0.37 / 0.2 & 0.46 / 0.2 \\
 \bottomrule
 \end{tabular}
 \end{table}
+\textbf{Windup.} El \emph{windup} aparece cuando el actuador no puede seguir la orden del controlador y el integrador sigue acumulando error. Para mostrarlo se simula que se sostiene el brazo a mano en $45^\circ$ durante $6\un{s}$, con la referencia en $90^\circ$, y luego se suelta (Fig.~\ref{fig:windup}). Mientras el brazo está sostenido el error no baja, el integrador crece y el ciclo útil pedido sube hasta la saturación.
+\begin{itemize}
+\item \emph{Sin anti-}\emph{windup}, el integrador crece sin límite; al soltar, el ciclo útil queda saturado mucho después de que el brazo pasa la referencia y el brazo da la vuelta completa (en el banco, el firmware corta el motor a $190^\circ$). Pasa con el PID y con el $\mathcal{H}_\infty$, con las dos saturaciones.
+\item \emph{Sin saturación} tampoco se salva: el integrador se carga igual y al soltar el empuje es enorme. Un actuador más potente no sustituye al anti-\emph{windup}.
+\item \emph{Con anti-}\emph{windup} por integración condicional (no se integra cuando $u$ está saturada y el error la empujaría más allá del límite), el integrador se congela. Con $u_{max}=102$ ambos controladores vuelven a la referencia con sobrepasos de $4^\circ$. Con $u_{max}=255$ el $\mathcal{H}_\infty$ vuelve con un sobrepaso de $47^\circ$, pero el PID da la vuelta: su integrador se congela en el valor que mantiene $u=255$ con el brazo en $45^\circ$ (unas $300$ unidades, porque con $\beta=0$ la acción proporcional resta $K_p\theta$), mientras el equilibrio en $90^\circ$ solo necesita unas $170$. Cuanto más alta la saturación, más se carga el integrador antes de congelarse.
+\end{itemize}
+El anti-\emph{windup} es, por tanto, indispensable en los dos controladores con integrador, y con la saturación completa el del PID conviene reforzarlo, por ejemplo acotando el propio estado del integrador a $[0,\ u_{max}]$, de modo que no pueda guardar más ciclo útil del que el motor puede dar. El MRAC no tiene integrador, pero tiene un problema análogo en el estimador, que se resuelve igual: no adaptar la ganancia del actuador mientras $u$ está saturada.
 
 \begin{figure*}[t]
 \centering
@@ -185,14 +192,6 @@ MRAC & 264 & 0.37 / 0.3 & 0.37 / 0.2 & 0.46 / 0.2 \\
 \caption{Efecto de la saturación. (a) Escalón de $30^\circ$ a $135^\circ$ y regreso a $45^\circ$ sin saturación, con saturación en $255$ y en $102$: ángulo y señal de control. (b) \emph{Windup}: el brazo se sostiene a mano en $45^\circ$ entre $3$ y $9\un{s}$ con $r=90^\circ$ y luego se suelta; línea continua con anti-\emph{windup}, punteada sin él.}
 \label{fig:sat}
 \end{figure*}
-
-\textbf{Windup.} El \emph{windup} aparece cuando el actuador no puede seguir la orden del controlador y el integrador sigue acumulando error. Para mostrarlo se simula que se sostiene el brazo a mano en $45^\circ$ durante $6\un{s}$, con la referencia en $90^\circ$, y luego se suelta (Fig.~\ref{fig:windup}). Mientras el brazo está sostenido el error no baja, el integrador crece y el ciclo útil pedido sube hasta la saturación.
-\begin{itemize}
-\item \emph{Sin anti-}\emph{windup}, el integrador crece sin límite; al soltar, el ciclo útil queda saturado mucho después de que el brazo pasa la referencia y el brazo da la vuelta completa (en el banco, el firmware corta el motor a $190^\circ$). Pasa con el PID y con el $\mathcal{H}_\infty$, con las dos saturaciones.
-\item \emph{Sin saturación} tampoco se salva: el integrador se carga igual y al soltar el empuje es enorme. Un actuador más potente no sustituye al anti-\emph{windup}.
-\item \emph{Con anti-}\emph{windup} por integración condicional (no se integra cuando $u$ está saturada y el error la empujaría más allá del límite), el integrador se congela. Con $u_{max}=102$ ambos controladores vuelven a la referencia con sobrepasos de $4^\circ$. Con $u_{max}=255$ el $\mathcal{H}_\infty$ vuelve con un sobrepaso de $47^\circ$, pero el PID da la vuelta: su integrador se congela en el valor que mantiene $u=255$ con el brazo en $45^\circ$ (unas $300$ unidades, porque con $\beta=0$ la acción proporcional resta $K_p\theta$), mientras el equilibrio en $90^\circ$ solo necesita unas $170$. Cuanto más alta la saturación, más se carga el integrador antes de congelarse.
-\end{itemize}
-El anti-\emph{windup} es, por tanto, indispensable en los dos controladores con integrador, y con la saturación completa el del PID conviene reforzarlo, por ejemplo acotando el propio estado del integrador a $[0,\ u_{max}]$, de modo que no pueda guardar más ciclo útil del que el motor puede dar. El MRAC no tiene integrador, pero tiene un problema análogo en el estimador, que se resuelve igual: no adaptar la ganancia del actuador mientras $u$ está saturada.
 
 \section{Robustez: cambio de masa}\label{sec:robustez}
 
@@ -229,13 +228,22 @@ Pero no lo anula, y eso es lo esperable. La modificación $\sigma$ empuja las es
 
 \textbf{Centro de masa.} El término $mgd\sin\theta$ es a la vez la fuente de la inestabilidad sobre la horizontal y la razón de que la planta sea estable abajo. Bajar el centro de masa del brazo (más peso hacia el lado opuesto al motor o más cerca del pivote) reduce $mgd/I$: aleja el polo inestable de $150^\circ$ y reduce el empuje de equilibrio, lo que deja más margen frente a la saturación; subirlo hace lo contrario. Por la misma razón, el ensayo de masa tiene un límite físico (unos $28\un{g}$ a $65\un{mm}$ con $u_{max}=255$, y solo $4.2\un{g}$ con la saturación de prueba): más allá, ningún controlador puede sostener el brazo, porque el problema ya no es de control sino de autoridad del actuador.
 
-\textbf{Cuando algo sale perfecto, algo está mal.} En la simulación el LQR, el $\mathcal{H}_\infty$ y el MRAC siguen los escalones con errores de centésimas de grado, aun con saturación, ruido y cuantización. No se espera eso en el banco: el modelo no incluye la fricción seca del pivote, los roces ni las imperfecciones del montaje, y el PID, el único probado en el banco hasta ahora, tuvo allí errores de décimas de grado y oscilaciones a $150^\circ$ que la simulación ideal no mostraba. Por eso las cifras de la Tabla~\ref{tab:resumen} sirven para comparar los controladores entre sí, no como predicción absoluta, y la comparación definitiva es la del banco.
+\textbf{Cuando algo sale perfecto, algo está mal.} En la simulación el LQR, el $\mathcal{H}_\infty$ y el MRAC siguen los escalones con errores de centésimas de grado, aun con saturación, ruido y cuantización. No se espera eso en el banco: el modelo no incluye la fricción seca del pivote, los roces ni las imperfecciones del montaje, y en el banco los errores son de décimas de grado, con oscilaciones cerca de la vertical que la simulación ideal no mostraba (Sección~\ref{sec:banco}). Por eso las cifras de la Tabla~\ref{tab:resumen} sirven para comparar los controladores entre sí, no como predicción absoluta, y la comparación definitiva es la del banco.
 
 \textbf{Fricción estática.} El pivote tiene fricción seca (\emph{stiction}): por debajo de cierto par el brazo no se mueve. Con controladores sin integrador esto deja un error estacionario pequeño; con integrador, el error acumulado termina venciendo la fricción, a veces con un pequeño salto (\emph{stick-slip}). En el MRAC, el parámetro de sesgo $\vartheta_4$ absorbe la parte constante de ese par, pero no su discontinuidad.
 
-\section{Resultados en el banco}
+\section{Resultados en el banco}\label{sec:banco}
 
-Los tres controladores están implementados en un único firmware para el ESP32, que permite cambiar de controlador y de referencia en marcha desde la terminal (\texttt{C pid}, \texttt{C hinf}, \texttt{C mrac}, \texttt{T 120}). El controlador entrante arranca desde el ciclo útil que aplicaba el anterior, sin saltos. Un monitor grafica en vivo el ángulo, el error y la señal de control con la saturación, y guarda cada ensayo. % Insertar aquí la figura de banco: control/graficar_banco.m sobre procesamiento/datos/unificado_*.csv
+Los tres controladores están implementados en un único firmware para el ESP32, que permite cambiar de controlador y de referencia en marcha desde la terminal (\texttt{C pid}, \texttt{C hinf}, \texttt{C mrac}, \texttt{T 120}). El controlador entrante arranca desde el ciclo útil que aplicaba el anterior, sin saltos. Un monitor grafica en vivo el ángulo, el error y la señal de control con la saturación, y guarda cada ensayo.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{banco_tres_controladores.png}
+\caption{Ensayos en el banco con el firmware unificado, uno por controlador (12 de diciembre). Arriba, referencia y ángulo; abajo, ciclo útil con la saturación en $255$. El firmware corta el motor si el brazo pasa de $190^\circ$.}
+\label{fig:banco}
+\end{figure*}
+
+La Fig.~\ref{fig:banco} muestra un ensayo por controlador, con escalones de referencia suavizados desde el panel. El $\mathcal{H}_\infty$ recorre de $40^\circ$ a $160^\circ$ con sobrepasos de a lo sumo $1.2^\circ$ y error final menor a $0.6^\circ$ en todos los tramos. El PID sigue los escalones hasta $150^\circ$, más lento y con sobrepasos de hasta $3.5^\circ$ por encima de $100^\circ$; al pedirle $160^\circ$ supera su límite de estabilidad, el brazo sigue de largo y el firmware corta el motor en $190^\circ$. El MRAC sigue los escalones hasta $112^\circ$ con error final de a lo sumo $0.7^\circ$, pero al llevar la referencia hacia $119^\circ$ empieza a oscilar con amplitud creciente y el ensayo termina con el brazo en $137^\circ$. Al comenzar ese registro las estimaciones ya estaban lejos de los nominales ($\hat\rho_1=0.40$, en su cota inferior, y $\hat\rho_2=0.61$) y durante el ensayo volvieron despacio hacia ellos ($0.91$ y $0.96$ al final). Con estimaciones malas las ganancias recalculadas tampoco son las de diseño, lo que puede explicar que el margen se agote antes que con el $\mathcal{H}_\infty$. En ningún ensayo se llegó a la saturación: el ciclo útil máximo fue $123$. El orden coincide con la simulación: el $\mathcal{H}_\infty$ es el más preciso y el que llega más alto, el PID es el más lento, y el MRAC depende de la calidad de sus estimaciones, que es justamente su punto débil.
 
 \section{Conclusiones}
 

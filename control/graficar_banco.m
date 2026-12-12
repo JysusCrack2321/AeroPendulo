@@ -12,7 +12,7 @@ end
 [~, base] = fileparts(archivo);
 if nargin < 2, nombre_fig = ['banco_' base '.png']; end
 lineas = readlines(archivo);
-umax = 102;
+umax = 255;
 k = find(startsWith(lineas, '#K'), 1);
 if ~isempty(k)
     tok = regexp(lineas(k), 'U_MAX=(\d+)', 'tokens', 'once');
