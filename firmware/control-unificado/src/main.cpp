@@ -11,7 +11,7 @@ constexpr uint8_t pwmPin = 25;
 constexpr float TS = 0.01f;
 constexpr uint32_t TS_US = 10000;
 constexpr float GRADOS_POR_CUENTA = 360.0f / 4096.0f;
-constexpr int SENTIDO = 1;
+constexpr int SENTIDO = -1;     // DIR del AS5600 a VCC
 constexpr float THETA_COLGADO = 0.0f;
 constexpr float THETA_CORTE = 190.0f;
 constexpr float U_MAX = 255.0f;
@@ -29,6 +29,7 @@ constexpr float SIGNO_AVANCE = -1.0f;
 constexpr int EJE_GIRO = 2;
 constexpr float SIGNO_GIRO = 1.0f;
 constexpr float ALFA_IMU = 0.98f;
+constexpr bool FILTRO_IMU = false;     // false: theta IMU = acelerometro directo (complementario en bypass)
 
 // PID de control-pid (beta = 0: la referencia entra solo por el integrador)
 constexpr float KP = 1.0f, KI = 1.0f, KD = 0.2f, TF = 0.02f;
@@ -189,7 +190,7 @@ void actualizarImu(float thetaEnc) {
   float thetaAcc = THETA_COLGADO + anguloAcc(acc) - thetaAccCero;
   const float prediccion = thetaImu + omegaImu * dt;
   thetaAcc += 360.0f * lroundf((prediccion - thetaAcc) / 360.0f);
-  thetaImu = ALFA_IMU * prediccion + (1.0f - ALFA_IMU) * thetaAcc;
+  thetaImu = FILTRO_IMU ? ALFA_IMU * prediccion + (1.0f - ALFA_IMU) * thetaAcc : thetaAcc;
   thetaImu += 360.0f * lroundf((thetaEnc - thetaImu) / 360.0f);
 }
 

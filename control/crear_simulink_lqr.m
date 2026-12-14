@@ -56,9 +56,7 @@ add_line(c, 'Kw omega/1', 'u0 - K x/3', 'autorouting', 'on');
 add_line(c, 'u0 - K x/1', 'Saturacion 0-255/1', 'autorouting', 'on');
 add_line(c, 'Saturacion 0-255/1', 'u/1', 'autorouting', 'on');
 
-%% PWM entero y planta no lineal (igual que aeropendulo_pid.slx, con omega de salida)
-add_block('simulink/Math Operations/Rounding Function', [mdl '/PWM entero'], ...
-    'Operator', 'round', 'Position', pos(350, 115, 50, 40));
+%% planta no lineal (sin ruido, cuantizacion, muestreo ni redondeo PWM)
 pl = [mdl '/Planta'];
 add_block('simulink/Ports & Subsystems/Subsystem', pl, 'Position', pos(440, 110, 130, 60));
 delete_line(pl, 'In1/1', 'Out1/1'); delete_block([pl '/In1']); delete_block([pl '/Out1']);
@@ -96,37 +94,11 @@ add_line(pl, 'b/1', 'Suma de pares/3', 'autorouting', 'on');
 add_line(pl, 'omega/1', 'a grados por s/1', 'autorouting', 'on');
 add_line(pl, 'a grados por s/1', 'omega [grados por s]/1', 'autorouting', 'on');
 
-%% sensores: encoder (ruido + ADC) y giroscopio (ruido + sesgo), muestreados a Ts
-add_block('simulink/Sources/Random Number', [mdl '/Ruido encoder'], 'Variance', 'p.sigma_theta^2', ...
-    'SampleTime', 'p.Ts', 'Seed', '1', 'Position', pos(600, 40, 50, 30));
-add_block('simulink/Math Operations/Sum', [mdl '/Encoder'], 'Inputs', '++', 'IconShape', 'rectangular', ...
-    'Position', pos(680, 80, 30, 60));
-add_block('simulink/Discontinuities/Quantizer', [mdl '/ADC'], 'QuantizationInterval', 'p.q_theta', ...
-    'Position', pos(740, 93, 50, 34));
-add_block('simulink/Discrete/Zero-Order Hold', [mdl '/Muestreo theta'], 'SampleTime', 'p.Ts', ...
-    'Position', pos(820, 93, 40, 34));
-add_block('simulink/Sources/Random Number', [mdl '/Ruido giroscopio'], 'Variance', 'L.sigma_giro^2', ...
-    'SampleTime', 'p.Ts', 'Seed', '2', 'Position', pos(600, 230, 50, 30));
-add_block('simulink/Sources/Constant', [mdl '/Sesgo giroscopio'], 'Value', 'L.sesgo_giro', ...
-    'Position', pos(600, 280, 50, 30));
-add_block('simulink/Math Operations/Sum', [mdl '/Giroscopio'], 'Inputs', '+++', 'IconShape', 'rectangular', ...
-    'Position', pos(680, 170, 30, 80));
-add_block('simulink/Discrete/Zero-Order Hold', [mdl '/Muestreo omega'], 'SampleTime', 'p.Ts', ...
-    'Position', pos(740, 193, 40, 34));
-
+%% lazo cerrado directo (sin ruido ni muestreo externo)
 add_line(mdl, 'Referencia/1', 'LQR/1');
-add_line(mdl, 'LQR/1', 'PWM entero/1');
-add_line(mdl, 'PWM entero/1', 'Planta/1');
-add_line(mdl, 'Planta/1', 'Encoder/1', 'autorouting', 'on');
-add_line(mdl, 'Ruido encoder/1', 'Encoder/2', 'autorouting', 'on');
-add_line(mdl, 'Encoder/1', 'ADC/1');
-add_line(mdl, 'ADC/1', 'Muestreo theta/1');
-add_line(mdl, 'Muestreo theta/1', 'LQR/2', 'autorouting', 'on');
-add_line(mdl, 'Planta/2', 'Giroscopio/1', 'autorouting', 'on');
-add_line(mdl, 'Ruido giroscopio/1', 'Giroscopio/2', 'autorouting', 'on');
-add_line(mdl, 'Sesgo giroscopio/1', 'Giroscopio/3', 'autorouting', 'on');
-add_line(mdl, 'Giroscopio/1', 'Muestreo omega/1');
-add_line(mdl, 'Muestreo omega/1', 'LQR/3', 'autorouting', 'on');
+add_line(mdl, 'LQR/1', 'Planta/1');
+add_line(mdl, 'Planta/1', 'LQR/2', 'autorouting', 'on');
+add_line(mdl, 'Planta/2', 'LQR/3', 'autorouting', 'on');
 
 %% salidas
 add_block('simulink/Sinks/To Workspace', [mdl '/r'], 'VariableName', 'r_sl', 'SaveFormat', 'Timeseries', 'Position', pos(170, 20, 60, 25));
@@ -134,9 +106,9 @@ add_block('simulink/Sinks/To Workspace', [mdl '/u'], 'VariableName', 'u_sl', 'Sa
 add_block('simulink/Sinks/To Workspace', [mdl '/y'], 'VariableName', 'y_sl', 'SaveFormat', 'Timeseries', 'Position', pos(900, 137, 60, 25));
 add_block('simulink/Sinks/Scope', [mdl '/Angulo'], 'NumInputPorts', '2', 'Position', pos(900, 60, 40, 50));
 add_line(mdl, 'Referencia/1', 'r/1', 'autorouting', 'on');
-add_line(mdl, 'PWM entero/1', 'u/1', 'autorouting', 'on');
-add_line(mdl, 'Muestreo theta/1', 'y/1', 'autorouting', 'on');
-add_line(mdl, 'Muestreo theta/1', 'Angulo/1', 'autorouting', 'on');
+add_line(mdl, 'LQR/1', 'u/1', 'autorouting', 'on');
+add_line(mdl, 'Planta/1', 'y/1', 'autorouting', 'on');
+add_line(mdl, 'Planta/1', 'Angulo/1', 'autorouting', 'on');
 add_line(mdl, 'Referencia/1', 'Angulo/2', 'autorouting', 'on');
 
 Simulink.BlockDiagram.arrangeSystem(c);

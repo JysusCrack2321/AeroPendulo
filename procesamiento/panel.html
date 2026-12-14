@@ -24,13 +24,14 @@
 </head>
 <body>
 <header>
-  <button id="conectar">Conectar</button>
+  <button id="conectar">Conectar</button> <button id="desconectar">Desconectar</button>
   <span id="estado">desconectado</span>
   <div class="grupo">
     Setpoint <input id="slider" type="range" min="0" max="160" step="1" value="90"> <span id="ref">90°</span>
   </div>
   <div class="grupo">
     <button data-cmd="C pid">PID</button>
+    <button data-cmd="C lqr">LQR</button>
     <button data-cmd="C hinf">H∞</button>
     <button data-cmd="C mrac">MRAC</button>
     <span id="ctrl"></span>
@@ -43,6 +44,11 @@
   </div>
   <div class="grupo">
     G <input id="g" type="number" min="0.1" max="2" step="0.1" value="1"> <button id="enviarG">enviar</button>
+  </div>
+  <div class="grupo">
+    <button id="rutina">Rutina 160° (PID→LQR→H∞→MRAC)</button>
+    T.máx paso <input id="pasoS" type="number" min="2" max="30" step="0.5" value="6"> s
+    <span id="rutinaEstado" style="color:#c9a6ff"></span>
   </div>
   <div class="grupo">
     Ventana <input id="ventana" type="number" min="2" max="120" value="20"> s
@@ -58,7 +64,7 @@
 
 <script>
 const COL = { ref: "#ffb86b", theta: "#a6c8ff", imu: "#8be9a0", u: "#ff7a8a", omega: "#c9a6ff", thm: "#f1fa8c" };
-let puerto, escritor, datos = [], filasCsv = [], cabecera = "", t0Reposo = null;
+let puerto, escritor, lector, leyendo, datos = [], filasCsv = [], cabecera = "", t0Reposo = null;
 
 const $ = id => document.getElementById(id);
 const log = txt => { const l = $("log"); l.textContent += txt + "\n"; if (l.textContent.length > 20000) l.textContent = l.textContent.slice(-10000); l.scrollTop = l.scrollHeight; };
@@ -77,24 +83,38 @@ $("conectar").onclick = async () => {
   } catch (e) { return log("error: " + e.message); }
   escritor = puerto.writable.getWriter();
   $("estado").textContent = "conectado";
-  leer();
+  leyendo = leer();
+};
+
+$("desconectar").onclick = async () => {
+  if (!puerto) return log("(no conectado)");
+  try { rutinaToken++; if (escritor) await enviar("P"); } catch (e) {}   // parar el motor antes de soltar el puerto
+  try { if (lector) await lector.cancel(); } catch (e) {}
+  await leyendo;
+  try { await puerto.close(); } catch (e) { log("error al cerrar: " + e.message); }
+  puerto = null;
+  log("desconectado");
 };
 
 async function leer() {
-  const lector = puerto.readable.pipeThrough(new TextDecoderStream()).getReader();
+  lector = puerto.readable.getReader();
+  const dec = new TextDecoder();
   let resto = "";
   try {
     while (true) {
       const { value, done } = await lector.read();
       if (done) break;
-      resto += value;
+      resto += dec.decode(value, { stream: true });
       const lineas = resto.split(/\r?\n/);
       resto = lineas.pop();
       lineas.forEach(procesar);
     }
   } catch (e) { log("puerto perdido: " + e.message); }
-  $("estado").textContent = "desconectado";
+  try { lector.releaseLock(); } catch (e) {}
+  lector = null;
+  if (escritor) { try { escritor.releaseLock(); } catch (e) {} }
   escritor = null;
+  $("estado").textContent = "desconectado";
 }
 
 function procesar(l) {
@@ -109,7 +129,7 @@ function procesar(l) {
     const col = (...nombres) => { for (const n of nombres) { const i = cols.indexOf(n); if (i >= 0) return v[i]; } return NaN; };
     const c = col("ctrl");
     const thm = !isNaN(c) ? (c === 2 ? col("x1") : NaN) : col("theta_m");
-    if (!isNaN(c)) $("ctrl").textContent = "activo: " + (["PID", "H∞", "MRAC"][c] || c);
+    if (!isNaN(c)) $("ctrl").textContent = "activo: " + (["PID", "H∞", "MRAC", "LQR"][c] || c);
     datos.push({ t: v[0] / 1000, ref: col("ref"), theta: col("theta"), u: col("u"), imu: col("theta_imu"),
                  omega: col("omega_imu", "omega"), thm });
     t0Reposo = null;
@@ -136,15 +156,96 @@ $("slider").oninput = () => {
   if (t - ultimoEnvio > 150) { ultimoEnvio = t; enviar("T " + $("slider").value); }
 };
 $("slider").onchange = () => enviar("T " + $("slider").value);
-document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => enviar(b.dataset.cmd));
+document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => {
+  if (b.dataset.cmd === "P") cancelarRutina();
+  enviar(b.dataset.cmd);
+});
 $("enviarG").onclick = () => enviar("G " + $("g").value);
 $("limpiar").onclick = () => { datos = []; $("log").textContent = ""; };
-$("csv").onclick = () => {
+
+function descargarCsv(prefijo = "aeropendulo") {
   if (!filasCsv.length) return log("(no hay corrida para guardar)");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([cabecera + "\n" + filasCsv.join("\n") + "\n"], { type: "text/csv" }));
-  a.download = "aeropendulo_" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".csv";
+  a.download = prefijo + "_" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".csv";
   a.click();
+}
+$("csv").onclick = () => descargarCsv();
+
+let rutinaToken = 0, rutinaActiva = false;
+function cancelarRutina() {
+  rutinaToken++;
+  if (rutinaActiva) {
+    rutinaActiva = false;
+    $("rutina").textContent = "Rutina 160° (PID→LQR→H∞→MRAC)";
+    $("rutinaEstado").textContent = "cancelada";
+  }
+}
+const esperar = (ms, tok) => new Promise(res => setTimeout(() => res(tok === rutinaToken), ms));
+
+async function esperarCondicion(fn, minMs, maxMs, tok) {
+  const t0 = performance.now();
+  let tOk = null;
+  while (tok === rutinaToken) {
+    const dt = performance.now() - t0;
+    const ult = datos.length ? datos[datos.length - 1] : null;
+    if (dt >= minMs && ult && fn(ult)) {
+      if (tOk === null) tOk = performance.now();
+      if (performance.now() - tOk >= 500) return true;
+    } else {
+      tOk = null;
+    }
+    if (dt >= maxMs) return true;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  return false;
+}
+
+$("rutina").onclick = async () => {
+  if (rutinaActiva) { cancelarRutina(); await enviar("P"); return; }
+  if (!escritor) return log("(no conectado)");
+  const tok = ++rutinaToken;
+  rutinaActiva = true;
+  $("rutina").textContent = "Cancelar rutina";
+  const pasoMs = Math.max(2500, (Number($("pasoS").value) || 6) * 1000);
+  const pasos = [
+    [20, 5000], [40, 5000], [60, 5000], [80, 5000], [100, 5000],
+    [120, 2000], [130, 2000], [140, 2000], [150, 2000], [160, 2000]
+  ];
+  const ctrls = ["pid", "lqr", "hinf", "mrac"];
+
+  for (const c of ctrls) {
+    if (tok !== rutinaToken) return;
+    $("rutinaEstado").textContent = c + ": iniciando";
+    await enviar("C " + c);
+    if (!await esperar(300, tok)) return;
+
+    for (let i = 0; i < pasos.length; i++) {
+      if (tok !== rutinaToken) return;
+      const [ang, esperaMs] = pasos[i];
+      $("slider").value = ang;
+      $("ref").textContent = ang + "°";
+      $("rutinaEstado").textContent = `${c}: ${ang}° (${i + 1}/${pasos.length}) llegando`;
+      await enviar((i === 0 ? "R " : "T ") + ang);
+      if (!await esperarCondicion(d => Math.abs(d.theta - ang) <= 3.0, 2000, pasoMs, tok)) return;
+      $("rutinaEstado").textContent = `${c}: ${ang}° (${i + 1}/${pasos.length}) ${esperaMs / 1000}s`;
+      if (!await esperar(esperaMs, tok)) return;
+    }
+
+    await enviar("P");
+    if (!await esperar(400, tok)) return;
+    descargarCsv("aeropendulo_" + c);
+    if (c !== ctrls[ctrls.length - 1]) {
+      $("rutinaEstado").textContent = c + " listo, esperando reposo...";
+      if (!await esperarCondicion(d => Math.abs(d.theta) <= 5.0 && Math.abs(d.omega) <= 15.0, 800, 12000, tok)) return;
+    }
+  }
+
+  if (tok === rutinaToken) {
+    rutinaActiva = false;
+    $("rutina").textContent = "Rutina 160° (PID→LQR→H∞→MRAC)";
+    $("rutinaEstado").textContent = "completa";
+  }
 };
 
 function dibujar(canvas, series, titulo, yFijo) {

@@ -65,21 +65,11 @@ add_line(pl, 'mgd/1', 'Suma de pares/2', 'autorouting', 'on');
 add_line(pl, 'omega/1', 'b/1', 'autorouting', 'on');
 add_line(pl, 'b/1', 'Suma de pares/3', 'autorouting', 'on');
 
-% encoder: ruido medido y cuantizacion del ADC, muestreado por el PID
-add_block('simulink/Sources/Random Number', [mdl '/Ruido encoder'], 'Variance', 'p.sigma_theta^2', ...
-    'SampleTime', 'p.Ts', 'Seed', '1', 'Position', pos(560, 170, 50, 30));
-add_block('simulink/Math Operations/Sum', [mdl '/Encoder'], 'Inputs', '++', 'IconShape', 'rectangular', ...
-    'Position', pos(620, 115, 30, 70));
-add_block('simulink/Discontinuities/Quantizer', [mdl '/ADC'], 'QuantizationInterval', 'p.q_theta', ...
-    'Position', pos(690, 133, 50, 34));
-
+% encoder ideal (sin ruido ni ADC)
 add_line(mdl, 'Referencia/1', 'PID/1');
 add_line(mdl, 'PID/1', 'PWM entero/1');
 add_line(mdl, 'PWM entero/1', 'Planta/1');
-add_line(mdl, 'Planta/1', 'Encoder/1');
-add_line(mdl, 'Ruido encoder/1', 'Encoder/2', 'autorouting', 'on');
-add_line(mdl, 'Encoder/1', 'ADC/1');
-add_line(mdl, 'ADC/1', 'PID/2', 'autorouting', 'on');
+add_line(mdl, 'Planta/1', 'PID/2', 'autorouting', 'on');
 
 % salidas
 add_block('simulink/Sinks/To Workspace', [mdl '/r'], 'VariableName', 'r_sl', 'SaveFormat', 'Timeseries', 'Position', pos(170, 20, 60, 25));
@@ -88,8 +78,8 @@ add_block('simulink/Sinks/To Workspace', [mdl '/y'], 'VariableName', 'y_sl', 'Sa
 add_block('simulink/Sinks/Scope', [mdl '/Angulo'], 'NumInputPorts', '2', 'Position', pos(780, 160, 40, 50));
 add_line(mdl, 'Referencia/1', 'r/1', 'autorouting', 'on');
 add_line(mdl, 'PWM entero/1', 'u/1', 'autorouting', 'on');
-add_line(mdl, 'ADC/1', 'y/1', 'autorouting', 'on');
-add_line(mdl, 'ADC/1', 'Angulo/1', 'autorouting', 'on');
+add_line(mdl, 'Planta/1', 'y/1', 'autorouting', 'on');
+add_line(mdl, 'Planta/1', 'Angulo/1', 'autorouting', 'on');
 add_line(mdl, 'Referencia/1', 'Angulo/2', 'autorouting', 'on');
 
 Simulink.BlockDiagram.arrangeSystem([mdl '/Planta']);
